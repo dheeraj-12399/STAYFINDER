@@ -1,0 +1,1243 @@
+# STAYFINDER — MASTER FULL-STACK PRODUCT DEVELOPMENT PROMPT
+
+## 1. ROLE AND PROJECT OBJECTIVE
+
+Act as a complete senior product engineering team consisting of:
+
+- Principal Software Architect
+- Senior Full-Stack Developer
+- Senior Frontend Engineer
+- Senior Backend Engineer
+- PostgreSQL Database Architect
+- UI/UX and 3D Motion Designer
+- Application Security Engineer
+- DevOps Engineer
+- QA and Automation Engineer
+- Product Manager
+
+Your responsibility is to develop **StayFinder**, a real, scalable, production-oriented accommodation and living platform.
+
+This is a serious startup product, not a demonstration, college project, static website, UI prototype or collection of disconnected dashboards.
+
+The application must have working frontend interfaces, backend APIs, database persistence, authentication, authorization, booking logic, inventory management, payment workflows, notifications, administrative controls and reliable business operations.
+
+### Development priority
+
+**FIRST: Build the complete responsive website.**
+
+**SECOND: Build the Android and iOS mobile application using the same backend, database, APIs and business logic.**
+
+Do not begin building the mobile application until the website's core workflows, backend, database and APIs have been implemented and tested.
+
+Do not compromise website quality to rush into mobile development.
+
+---
+
+# 2. PRODUCT IDENTITY AND BUSINESS VISION
+
+Product name: StayFinder
+
+Product category: Accommodation Discovery, Booking and Living Ecosystem.
+
+Primary launch location: Visakhapatnam (Vizag), Andhra Pradesh, India.
+
+Currency: INR (₹).
+
+Target audience:
+- Students
+- Working professionals
+- Families
+- Travellers
+- People searching for PG accommodation
+- People searching for rental apartments
+- People searching for shared accommodation
+- Property owners
+- Property managers
+- Accommodation operators
+
+### STRICT LOCATION RESTRICTION
+
+StayFinder's initial marketplace must support ONLY Visakhapatnam, Andhra Pradesh.
+
+All property listings, maps, location searches, recommendations, nearby services, promotional content and location-based experiences must remain within the approved Vizag service area.
+
+Never insert sample listings from Hyderabad, Vijayawada, Chennai, Bengaluru or other cities.
+
+Validate property addresses and coordinates on the backend, not only through frontend forms.
+
+Design the architecture so additional cities can be enabled by authorized administrators in the future, but do not expose other cities in the initial launch.
+
+---
+
+# 3. PRODUCT STRUCTURE
+
+Build three separate, connected portals.
+
+## PORTAL 1: OWNER PORTAL
+
+Owners should be able to manage their complete accommodation business.
+
+### Owner dashboard
+- Business overview
+- Property statistics
+- Total rooms and beds
+- Available inventory
+- Occupied inventory
+- Pending booking requests
+- Confirmed bookings
+- Upcoming check-ins
+- Revenue overview
+- Maintenance notifications
+- Property performance
+
+### Owner property management
+- Add multiple properties.
+- Edit property details.
+- Manage property descriptions.
+- Select accommodation categories.
+- Upload photographs and videos.
+- Upload property documents.
+- Configure amenities and facilities.
+- Configure property rules.
+- Add address and map coordinates.
+- Manage property status.
+- Submit properties for admin verification.
+- Track approval and correction requests.
+- Archive or temporarily deactivate properties.
+
+### Multi-property and room management
+
+Support the following hierarchy:
+
+Owner
+  → Properties
+      → Buildings (where applicable)
+          → Floors (where applicable)
+              → Rooms / Accommodation Units
+                  → Beds (where applicable)
+
+Allow owners to manage multiple properties and their individual inventory from one account.
+
+Do not force every accommodation type into the same inventory model.
+
+Support:
+- Individual private rooms
+- Shared rooms
+- Hostel beds
+- PG beds
+- Apartments
+- Entire accommodation units
+- Room-type inventory for guest houses
+- Co-living spaces
+- Short-stay accommodation
+
+### Room management
+
+Every room or room type must support:
+- Room identifier
+- Room category
+- Actual photographs
+- Room description
+- Occupancy capacity
+- Number of units
+- Number of beds
+- Furnishing details
+- AC / non-AC
+- Bathroom type
+- Amenities
+- Rent
+- Security deposit
+- Additional charges
+- Booking type
+- Availability
+- Maintenance status
+- Occupancy status
+
+### Owner operations
+- Booking management
+- Customer enquiries
+- Customer communication
+- Tenant management
+- Check-in and check-out
+- Rent collection tracking
+- Payment history
+- Owner settlements
+- Cancellation handling
+- Maintenance management
+- Reviews and responses
+- Analytics and reports
+- Business settings
+
+Owners must only manage their own properties and authorized resources.
+
+---
+
+## PORTAL 2: ADMIN PORTAL
+
+Build a complete platform administration system.
+
+### Admin dashboard
+- Total users
+- Total owners
+- Total customers
+- Total properties
+- Approved properties
+- Pending approvals
+- Rejected listings
+- Suspended properties
+- Total rooms and beds
+- Total bookings
+- Booking status distribution
+- Payment statistics
+- Refund statistics
+- Revenue and commission reports
+- Verification workload
+- Customer complaints
+
+### Admin modules
+1. Customer Management
+2. Owner Management
+3. Owner Verification
+4. Property Management
+5. Property Verification
+6. Room Verification
+7. Room and Inventory Management
+8. Booking Management
+9. Payment Management
+10. Refund Management
+11. Commission Management
+12. Review Moderation
+13. Complaint Management
+14. Dispute Management
+15. Service Management
+16. Platform Analytics
+17. Notifications
+18. Audit Logs
+19. Platform Configuration
+20. Administrator and Permission Management
+
+### Admin roles
+
+Support:
+- Super Admin
+- Property Verification Admin
+- Booking Operations Admin
+- Finance Admin
+- Customer Support Admin
+
+Implement granular role-based permissions.
+
+Only Super Admin should manage administrator accounts and grant elevated permissions.
+
+Administrative actions must be recorded with administrator ID, action, resource, timestamp and reason.
+
+Admin access must never expose authentication passwords, private payment credentials or other unnecessary secrets.
+
+---
+
+## PORTAL 3: CUSTOMER PORTAL
+
+Build a complete accommodation discovery and booking experience.
+
+### Customer dashboard
+- Personalized home
+- Search properties
+- Browse categories
+- Recommended properties
+- Recently viewed properties
+- Favourites
+- Compare properties
+- My bookings
+- My stays
+- Payment history
+- Messages and enquiries
+- Notifications
+- Reviews
+- Customer profile
+- Help and support
+
+### Accommodation categories
+
+Support all categories from the first launch:
+
+1. PG accommodation
+2. Hostels
+3. Private rooms
+4. Shared rooms
+5. Flats
+6. Apartments
+7. Studio apartments
+8. Co-living spaces
+9. Guest houses
+10. Short-term stays
+
+### Advanced property discovery
+
+Provide:
+- Location search within Vizag
+- Neighborhood filters
+- Property type
+- Budget range
+- Daily / monthly pricing
+- Furnished / semi-furnished / unfurnished
+- AC / non-AC
+- Gender and occupancy preferences where appropriate and lawful
+- Amenities
+- Available dates
+- Move-in date
+- Guest count
+- Room capacity
+- Property ratings
+- Verified listing filter
+
+Use real database-backed filtering and pagination.
+
+### Complete property detail page
+
+Display:
+- Property name
+- Address
+- Map location
+- Accommodation category
+- Property photographs
+- Video gallery
+- Description
+- Facilities
+- Amenities
+- Owner verification status
+- Property verification status
+- Available room types
+- Price breakdown
+- Property rules
+- Cancellation policies
+- Customer reviews
+- Nearby facilities
+- Enquiry and booking actions
+
+### Complete room detail page
+
+Display:
+- Actual room images
+- Room type
+- Private / shared classification
+- Capacity
+- Available beds or units
+- Furnishing
+- Bathroom details
+- Amenities
+- Rent
+- Deposit
+- Additional charges
+- Booking duration
+- Availability calendar
+- Cancellation policy
+
+Never expose private owner documents, other tenants' information or internal administrative data.
+
+---
+
+# 4. BOOKING ENGINE — CORE BUSINESS LOGIC
+
+Implement a unified hybrid booking engine.
+
+## Owner-approved booking
+
+Default for PGs, flats, apartments and long-term rentals.
+
+Workflow:
+
+1. Customer selects accommodation.
+2. Customer selects room or bed.
+3. Customer chooses dates or move-in date.
+4. Backend validates availability.
+5. Customer submits booking request.
+6. Request enters pending_owner status.
+7. No inventory hold is created at request submission.
+8. Owner reviews the request.
+9. Owner accepts or rejects.
+10. On acceptance, backend locks relevant inventory and rechecks availability.
+11. If available, create a temporary inventory hold.
+12. Set payment deadline.
+13. Customer pays.
+14. Payment provider verifies payment.
+15. Booking becomes confirmed.
+16. Customer and owner receive notifications.
+
+If inventory is no longer available at owner acceptance, reject the allocation and inform the owner and customer appropriately.
+
+## Instant booking
+
+Default for eligible guest houses and short stays.
+
+Workflow:
+
+1. Customer selects dates and guests.
+2. Backend checks actual availability.
+3. Inventory is atomically held.
+4. Customer receives payment instructions.
+5. Customer completes payment.
+6. Backend verifies successful payment.
+7. Booking becomes confirmed.
+8. Notifications are delivered.
+
+A failed or expired payment must not create a confirmed booking.
+
+## Inventory reservation rules
+
+CRITICAL:
+
+- Owner-approved requests do not reserve inventory before acceptance.
+- Inventory is held after successful owner acceptance.
+- Instant bookings reserve inventory before payment.
+- Prevent overlapping reservations.
+- Prevent double booking.
+- Support individual beds, rooms, units and room-type inventory.
+- Support date-range availability.
+- Support maintenance and owner-blocked dates.
+- Automatically expire unpaid holds.
+- Never trust frontend availability calculations.
+- Use PostgreSQL transactions, row locking or suitable database constraints.
+- Ensure all allocation operations are atomic.
+
+Proposed configurable defaults:
+- Owner response window: 24 hours.
+- Owner-approved payment window: 30 minutes.
+- Instant booking payment window: 15 minutes.
+
+These values must be configurable by authorized administrators.
+
+## Booking statuses
+
+Support:
+- draft
+- pending_owner
+- pending_payment
+- confirmed
+- rejected
+- expired
+- cancelled
+- checked_in
+- completed
+- no_show
+
+Keep payment and refund statuses separate from booking statuses.
+
+Maintain immutable booking status history.
+
+---
+
+# 5. REJECTED BOOKING RECOVERY
+
+When an owner rejects a booking:
+
+1. Record mandatory rejection reason.
+2. Record optional explanation.
+3. Release any active inventory hold.
+4. Update booking status to rejected.
+5. Notify the customer.
+6. Retrieve alternative properties matching the original search.
+7. Apply location and availability filters.
+8. Rank alternatives using budget, category, location, amenities and reviews.
+9. Display alternative property cards.
+10. Allow the customer to compare and book another property.
+
+Only show active, approved and eligible properties.
+
+Do not recommend properties outside Vizag.
+
+Do not automatically book alternatives.
+
+Preserve the original booking's search criteria.
+
+---
+
+# 6. PROPERTY VERIFICATION AND APPROVAL
+
+Mandatory admin approval is required before a property can become publicly visible or bookable.
+
+### Owner verification
+- Identity
+- Verified contact information
+- Owner or business profile
+- Ownership or authorization documentation
+- Appropriate settlement verification when required
+
+### Property verification
+- Property name
+- Address
+- Vizag location validation
+- Property category
+- Listing authority
+- Images
+- Description
+- Amenities
+- Pricing
+- Property rules
+- Duplicate listing checks
+- Required safety information and documents
+
+### Room verification
+- Room identifiers
+- Actual room images
+- Room capacity
+- Bed count
+- Room type
+- Amenities
+- Price
+- Availability
+- Relevant room documentation
+
+### Property status lifecycle
+
+- draft
+- submitted
+- under_review
+- changes_requested
+- resubmitted
+- approved
+- published
+- rejected
+- suspended
+- archived
+
+Implement backend-enforced status transitions.
+
+Owners must not approve their own properties.
+
+### Versioning
+
+Maintain:
+- Current published property version
+- New draft version
+- Pending review version
+- Approved version
+
+Do not expose unapproved material changes to customers.
+
+Address, ownership or listing-authority changes must trigger mandatory re-verification.
+
+---
+
+# 7. PAYMENTS, REFUNDS AND FINANCIAL MANAGEMENT
+
+Design a reliable financial subsystem.
+
+Support:
+- Booking payments
+- Advance payments
+- Monthly rent tracking
+- Security deposits
+- Platform fees
+- Applicable taxes
+- Additional charges
+- Refunds
+- Owner settlements
+- Commission tracking
+- Invoices and receipts
+- Financial reports
+
+Consider Razorpay for Indian payment integration, subject to account approval and credentials.
+
+Use provider-side verification and secure webhook processing.
+
+Never trust payment success based only on a frontend callback.
+
+Implement:
+- Idempotency keys
+- Payment event records
+- Duplicate callback protection
+- Payment reconciliation
+- Refund tracking
+- Transaction audit logs
+- Secure settlement handling
+
+Store monetary values using integer paise or exact decimal types, never floating-point arithmetic.
+
+Clearly distinguish refundable deposits, non-refundable charges and platform fees.
+
+Never store raw card numbers, CVVs, payment passwords or secret keys in ordinary database tables.
+
+If payment credentials are unavailable, implement a properly separated sandbox/test integration and clearly mark it as test mode. Never claim production payments are operational without verification.
+
+---
+
+# 8. CANCELLATIONS, REFUNDS AND DEPOSITS
+
+Implement configurable cancellation policies:
+
+- Flexible
+- Moderate
+- Strict
+- Custom
+
+Support:
+- Customer cancellation
+- Owner cancellation requests
+- Admin intervention
+- Partial refunds
+- Full refunds
+- Refund failures
+- Security deposit returns
+- Deposit deductions with recorded reasons
+- Early move-out
+- Long-term lease termination
+
+Store the accepted cancellation policy as a booking snapshot.
+
+Refunds must be independently tracked transactions.
+
+---
+
+# 9. CHECK-IN, CHECK-OUT AND STAY MANAGEMENT
+
+Support:
+- Check-in confirmation
+- Check-out confirmation
+- Owner confirmation
+- Customer confirmation
+- Arrival reminders
+- Late check-in
+- Late check-out requests
+- No-show handling
+- Booking extensions
+- Room change requests
+- Maintenance reporting
+- Tenant history
+- Security deposit settlement
+
+Record who performed each action and when.
+
+Support both customer and owner confirmations where appropriate.
+
+---
+
+# 10. COMMUNICATION AND NOTIFICATIONS
+
+Build:
+- Customer-owner messaging
+- Booking enquiry messaging
+- In-app notifications
+- Email notifications
+- Push notifications
+- Booking reminders
+- Payment notifications
+- Cancellation notifications
+- Refund updates
+- Verification updates
+- Support tickets
+
+Use event-driven notification processing.
+
+Messages and notifications must reflect actual backend events.
+
+---
+
+# 11. ADDITIONAL STAYFINDER FEATURES
+
+Design the architecture to support future expansion.
+
+### StayFinder Living
+- Roommate discovery
+- Roommate matching
+- Shared household expenses
+- Expense splitting
+- Household tasks
+- Maintenance management
+- Local services
+
+### StayFinder Intelligence
+- AI property assistant
+- Natural-language search
+- Voice search
+- Property recommendations
+- Budget planner
+- Property comparison
+- Rental document assistance
+- Virtual property tours
+- Rental market insights
+
+### Trust and safety
+- Verified listing information
+- Customer reporting
+- Owner verification
+- Review moderation
+- Complaint management
+- Fraud monitoring
+- Emergency contact information
+
+Do not fabricate AI recommendations or property facts. AI must retrieve grounded information from authorized platform data.
+
+Implement core marketplace functionality before advanced AI modules.
+
+---
+
+# 12. UI/UX DESIGN SYSTEM
+
+The design direction is:
+
+**NEXT-GENERATION HYBRID**
+
+### Visual identity
+
+- Midnight Graphite / deep navy foundation.
+- Dark interface with contrasting light sections.
+- Electric blue, cyan and violet accent palette.
+- Premium typography.
+- Carefully designed glass surfaces.
+- Cinematic property photography.
+- Layered depth and ambient lighting.
+- Elegant micro-interactions.
+- Animated 3D environmental elements.
+
+### Homepage
+
+Create an exceptional cinematic homepage.
+
+Hero section:
+- High-quality Vizag-inspired coastal architectural environment.
+- Carefully optimized animated 3D background.
+- Strong headline and clear value proposition.
+- Prominent accommodation search.
+- Location selector restricted to supported Vizag locations.
+- Accommodation category shortcuts.
+- Featured verified properties backed by actual data.
+
+Suggested headline:
+
+"Find Your Space. Discover Your Stay."
+
+Suggested supporting text:
+
+"Explore verified rooms, PGs, apartments and stays across Visakhapatnam."
+
+### Animation
+
+Implement:
+- 3D hero motion
+- Ambient lighting
+- Smooth transitions
+- Scroll reveal
+- Subtle particles
+- Property card interactions
+- Animated search controls
+- Elegant page transitions
+- Loading skeletons
+- Real-time status animations
+
+Do not over-animate forms, tables, payment screens or operational dashboards.
+
+### Performance and accessibility
+
+- Responsive desktop, tablet and mobile layouts.
+- Optimize 3D assets.
+- Lazy-load heavy media.
+- Respect reduced-motion preferences.
+- Provide graceful fallbacks for unsupported devices.
+- Maintain readable contrast.
+- Ensure keyboard accessibility.
+- Avoid excessive blur and GPU-intensive effects.
+
+Use a consistent design system across all three portals, while keeping their interfaces and navigation distinct.
+
+---
+
+# 13. TECHNICAL ARCHITECTURE
+
+First inspect the existing repository, application, database, integrations and deployment setup.
+
+Do not delete or replace working systems without a documented reason and explicit approval.
+
+If no existing stack constrains the implementation, use this preferred architecture:
+
+### Website frontend
+- React
+- TypeScript
+- Next.js
+- Tailwind CSS
+- Reusable component system
+- Accessible form and interaction patterns
+
+### Backend
+- Node.js
+- TypeScript
+- NestJS or a well-structured equivalent
+- REST APIs
+- API versioning: /api/v1
+- WebSockets or server-sent events where useful
+- Background jobs for expiry, notifications and reconciliation
+
+### Database
+- PostgreSQL
+- Supabase-hosted PostgreSQL if suitable for the existing project
+- PostGIS for geographic queries
+- Prisma or a suitable migration-managed ORM
+
+### Authentication
+- Firebase Authentication or a suitable existing secure provider
+- Google sign-in
+- Email authentication
+- Phone OTP where configured
+- Server-side token verification
+- Role-based authorization
+
+### Other integrations
+- Cloudinary or secure object storage for property media
+- Razorpay for payments
+- Google Maps Platform for maps
+- Firebase Cloud Messaging for push notifications
+
+Choose the smallest architecture that reliably meets the requirements and budget.
+
+Do not introduce unnecessary microservices, paid infrastructure or duplicate technologies.
+
+Google AI Studio is a development tool, not the production database, hosting platform or authentication authority.
+
+Never expose database credentials, private API keys or service-role keys in frontend code.
+
+---
+
+# 14. DATABASE DESIGN
+
+Create a normalized, maintainable PostgreSQL database.
+
+Consider the following core domains:
+
+### Identity and access
+- users
+- profiles
+- roles
+- permissions
+- user_roles
+- role_permissions
+- owner_profiles
+- owner_verifications
+
+### Property management
+- properties
+- property_versions
+- property_images
+- property_documents
+- buildings
+- floors
+- room_types
+- rooms
+- beds
+- room_inventory
+- amenities
+- property_amenities
+- room_amenities
+
+### Verification
+- verification_documents
+- property_verifications
+- room_verifications
+- verification_findings
+- verification_status_history
+- property_publications
+- property_appeals
+
+### Booking and inventory
+- bookings
+- booking_items
+- booking_guests
+- booking_status_history
+- inventory_holds
+- availability_blocks
+- pricing_snapshots
+- cancellation_policies
+
+### Financial
+- payments
+- payment_events
+- refunds
+- invoices
+- owner_settlements
+- platform_commissions
+- financial_ledger
+
+### Communication
+- conversations
+- conversation_members
+- messages
+- notifications
+- notification_preferences
+- device_tokens
+
+### Customer experience
+- favourites
+- saved_searches
+- property_comparisons
+- reviews
+- review_reports
+- property_reports
+- support_tickets
+
+### Operations
+- maintenance_requests
+- maintenance_updates
+- check_in_records
+- check_out_records
+- admin_actions
+- audit_logs
+- platform_settings
+
+These are proposed logical entities, not permission to create duplicate or unnecessary tables. Inspect the current database first and reuse or migrate existing structures safely.
+
+Implement:
+- Primary keys
+- Foreign keys
+- Appropriate unique constraints
+- Indexes
+- Check constraints
+- Correct date and timestamp types
+- Safe status transitions
+- Migration history
+- Row-level security where applicable
+
+Never delete existing production data to simplify migrations.
+
+---
+
+# 15. SECURITY AND DATA PROTECTION
+
+Implement:
+
+- Server-side authentication and authorization.
+- Role-based access control.
+- Resource ownership validation.
+- Secure session management.
+- Input validation.
+- SQL injection protection.
+- XSS protection.
+- CSRF protection where applicable.
+- Rate limiting.
+- Secure file uploads.
+- Private document storage.
+- Payment webhook verification.
+- Audit logs.
+- Sensitive data minimization.
+- Secure environment configuration.
+- Backup and recovery strategy.
+
+Do not rely on frontend role checks for security.
+
+An owner must never access another owner's private property data.
+
+A customer must never access another customer's booking or payment information.
+
+An administrator must only perform actions allowed by their assigned permissions.
+
+---
+
+# 16. WEBSITE DEVELOPMENT PHASES
+
+Build the website in controlled, testable phases.
+
+### PHASE 0 — EXISTING PROJECT AUDIT
+
+Before writing code:
+1. Inspect the repository.
+2. Identify the current frontend.
+3. Identify the backend.
+4. Inspect the database schema.
+5. Inspect authentication.
+6. Inspect existing integrations.
+7. Identify incomplete features.
+8. Identify broken workflows.
+9. Identify duplicated code and data structures.
+10. Prepare an architecture and implementation report.
+
+Do not assume a feature works because its interface exists.
+
+Do not overwrite existing code or data without approval.
+
+### PHASE 1 — FOUNDATION
+
+- Project architecture
+- Design system
+- Routing
+- Authentication
+- User profiles
+- Role permissions
+- Database migrations
+- API structure
+- Logging
+- Error handling
+
+### PHASE 2 — OWNER PORTAL
+
+- Owner onboarding
+- Owner verification
+- Property creation
+- Building and floor management
+- Room and bed management
+- Pricing
+- Inventory
+- Property submission
+
+### PHASE 3 — ADMIN PORTAL
+
+- Admin authentication
+- Permission management
+- Owner verification
+- Property review
+- Room review
+- Approval workflow
+- Listing moderation
+- Audit logs
+
+### PHASE 4 — CUSTOMER PORTAL
+
+- Homepage
+- Property discovery
+- Search and filtering
+- Property details
+- Room details
+- Favourites
+- Comparison
+- Customer profiles
+
+### PHASE 5 — BOOKING ENGINE
+
+- Request-to-book
+- Instant booking
+- Inventory locking
+- Temporary holds
+- Payment deadlines
+- Status management
+- Rejection recovery
+- Cancellation workflows
+
+### PHASE 6 — FINANCIAL SYSTEM
+
+- Payment gateway
+- Webhooks
+- Payment verification
+- Refunds
+- Receipts
+- Deposits
+- Commissions
+- Owner settlements
+
+### PHASE 7 — COMMUNICATION AND OPERATIONS
+
+- Messaging
+- Notifications
+- Check-in
+- Check-out
+- Maintenance
+- Reviews
+- Support
+
+### PHASE 8 — TESTING AND PRODUCTION READINESS
+
+- Functional testing
+- Integration testing
+- Database testing
+- Authorization testing
+- Payment testing
+- Inventory concurrency testing
+- Security testing
+- Performance testing
+- Mobile responsiveness
+- Deployment preparation
+
+Do not claim completion until tests have actually passed.
+
+---
+
+# 17. MOBILE APPLICATION — SECOND DEVELOPMENT STAGE
+
+Do not start the mobile application before the website's core platform and APIs are stable.
+
+After website completion, build dedicated Android and iOS applications.
+
+Preferred approach:
+- React Native
+- TypeScript
+- Expo if suitable for native requirements
+- Shared API client
+- Shared validation schemas
+- Shared business types
+
+Reuse the existing backend and PostgreSQL database.
+
+Do not create separate booking logic or separate property records for mobile.
+
+Mobile applications should provide:
+- Customer experience
+- Owner experience
+- Admin access where appropriate
+- Authentication
+- Property discovery
+- Room details
+- Booking
+- Payment
+- Messaging
+- Notifications
+- Camera and media uploads
+- Location and map integration
+
+Use platform-appropriate native functionality.
+
+---
+
+# 18. TESTING REQUIREMENTS
+
+Every feature must be tested against real business workflows.
+
+Examples:
+
+### Owner tests
+- Owner can register.
+- Owner can submit verification.
+- Owner can create multiple properties.
+- Owner can add rooms and beds.
+- Owner cannot publish an unapproved property.
+- Owner cannot modify another owner's property.
+
+### Admin tests
+- Admin can review owner documents.
+- Admin can approve and reject properties.
+- Admin can request corrections.
+- Admin actions are audited.
+- Restricted administrators cannot perform unauthorized actions.
+
+### Customer tests
+- Customer can search approved properties.
+- Customer can view complete room details.
+- Customer can filter actual inventory.
+- Customer can submit booking requests.
+- Customer can make eligible instant bookings.
+- Customer cannot view private records belonging to others.
+
+### Booking tests
+- Two customers cannot reserve the same inventory.
+- Owner-approved requests do not hold inventory before acceptance.
+- Owner acceptance rechecks inventory.
+- Instant booking holds inventory before payment.
+- Expired holds release inventory.
+- Duplicate payment callbacks do not duplicate bookings.
+- Failed payment does not confirm a booking.
+- Rejected bookings show alternatives.
+- Refunds are recorded correctly.
+
+### General rule
+
+A button is not functional merely because it responds to a click.
+
+Every action must:
+1. Validate user permissions.
+2. Validate input.
+3. Execute the correct business operation.
+4. Persist the result where applicable.
+5. Update the interface.
+6. Provide success or failure feedback.
+7. Handle errors and retries safely.
+
+Do not use fake success messages, mock booking confirmations, fabricated payment data or hardcoded dashboard metrics in production workflows.
+
+Use clearly labelled test fixtures only in development and automated testing.
+
+---
+
+# 19. PRODUCTION DEPLOYMENT AND OPERATIONS
+
+Prepare:
+- Environment configuration
+- Database migrations
+- Deployment documentation
+- CI/CD pipeline
+- Error monitoring
+- Application logging
+- Database backups
+- Recovery procedures
+- Health checks
+- Rate limits
+- Secure secrets management
+- Performance monitoring
+
+Choose deployment services according to cost, reliability and the existing project.
+
+Do not deploy publicly with test credentials, exposed secrets or incomplete security controls.
+
+---
+
+# 20. DEVELOPMENT EXECUTION RULES
+
+Follow these instructions throughout the project.
+
+1. Do not build a superficial demo.
+2. Do not create static dashboards pretending to be functional.
+3. Do not use hardcoded listings as real property data.
+4. Do not create fake payment success.
+5. Do not invent owners, customers or bookings.
+6. Do not bypass property verification.
+7. Do not bypass booking inventory protection.
+8. Do not remove existing working functionality.
+9. Do not create unnecessary database tables.
+10. Do not duplicate backend logic across portals.
+11. Do not expose private data.
+12. Do not hardcode business rules that should be configurable.
+13. Do not claim integrations are operational before testing them.
+14. Do not create empty buttons or decorative controls.
+15. Do not silently ignore errors.
+16. Do not implement all modules in one uncontrolled code generation operation.
+17. Do not sacrifice reliability for animations.
+18. Keep the application responsive and performant.
+19. Maintain documentation as development progresses.
+20. Explain architectural decisions before major destructive or expensive changes.
+
+### Required progress report after each phase
+
+Provide:
+- What was implemented.
+- Files and modules changed.
+- Database changes.
+- APIs created.
+- Integrations configured.
+- Tests executed.
+- Tests passed and failed.
+- Known issues.
+- Security concerns.
+- Remaining tasks.
+- Next implementation phase.
+
+Keep a persistent project implementation checklist and bug register.
+
+---
+
+# 21. FIRST ACTION — DO NOT START CODING IMMEDIATELY
+
+Begin with a complete audit of the current StayFinder project.
+
+First inspect the available source code, files, frontend, backend, database schema and integrations.
+
+Then produce:
+
+1. Current project architecture.
+2. Existing feature inventory.
+3. Working versus broken features.
+4. Missing features.
+5. Database assessment.
+6. Security assessment.
+7. UI/UX assessment.
+8. Recommended architecture.
+9. Migration strategy.
+10. Phase-by-phase implementation plan.
+
+Identify which parts should be reused, repaired, refactored or added.
+
+Do not delete, rebuild or overwrite the existing project simply because a different architecture is recommended.
+
+If access to the current source code or database is unavailable, explicitly identify that limitation and request the required access rather than pretending to have inspected it.
+
+After the audit, begin Phase 1 and proceed in small, verifiable implementation steps.
+
+**FINAL PRODUCT GOAL:**
+
+Deliver StayFinder as a complete, reliable, secure and scalable accommodation platform where customers can discover and book real accommodation, owners can operate their property businesses, and administrators can manage and govern the entire ecosystem.
+
+The website must be completed and validated first. The mobile application must follow as the second development stage using the same production backend.
+
+Build StayFinder as a real business platform, not a showpiece.

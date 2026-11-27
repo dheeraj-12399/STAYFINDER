@@ -1,0 +1,6 @@
+{
+  "name": "StayFinder",
+  "description": "Find. Stay. Belong. Futuristic coastal accommodation marketplace for PGs, hostels, rooms, apartments, and short stays in Visakhapatnam.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
