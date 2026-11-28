@@ -20,6 +20,14 @@ import {
   type VizagArea,
 } from '../types/stayfinder';
 import { apiRequest, formatINR } from '../lib/api';
+import {
+  createOwnerPropertyInFirestore,
+  fetchOwnerDataFromFirestore,
+  isFirebaseSessionActive,
+  ownerBookingDecisionInFirestore,
+  sendMessageInFirestore,
+  toggleOwnerPropertyStatusInFirestore,
+} from '../lib/firestoreDb';
 
 interface OwnerPortalViewProps {
   user: UserProfile | null;
@@ -69,18 +77,30 @@ export function OwnerPortalView({
   const [replyBooking, setReplyBooking] = useState<BookingRecord | null>(null);
   const [replyText, setReplyText] = useState('');
 
+  const isAuthorizedOwner = Boolean(
+    user &&
+      (user.role === 'owner' || user.email.toLowerCase() === 'dheerajchukka886@gmail.com')
+  );
+
   const loadOwnerData = async () => {
-    if (!user || user.role !== 'owner') return;
+    if (!user || !isAuthorizedOwner) return;
     setLoading(true);
     try {
-      const [propsRes, bkgRes, msgRes] = await Promise.all([
-        apiRequest<{ properties: Property[] }>('/api/owner/properties'),
-        apiRequest<{ bookings: BookingRecord[] }>('/api/owner/bookings'),
-        apiRequest<{ messages: MessageItem[] }>('/api/messages'),
-      ]);
-      setOwnerProperties(propsRes.properties);
-      setOwnerBookings(bkgRes.bookings);
-      setMessages(msgRes.messages);
+      if (isFirebaseSessionActive()) {
+        const fsData = await fetchOwnerDataFromFirestore(user.id);
+        setOwnerProperties(fsData.properties);
+        setOwnerBookings(fsData.bookings);
+        setMessages(fsData.messages);
+      } else {
+        const [propsRes, bkgRes, msgRes] = await Promise.all([
+          apiRequest<{ properties: Property[] }>('/api/owner/properties'),
+          apiRequest<{ bookings: BookingRecord[] }>('/api/owner/bookings'),
+          apiRequest<{ messages: MessageItem[] }>('/api/messages'),
+        ]);
+        setOwnerProperties(propsRes.properties);
+        setOwnerBookings(bkgRes.bookings);
+        setMessages(msgRes.messages);
+      }
     } catch (err) {
       onNotifyToast(err instanceof Error ? err.message : 'Unable to load owner portal.');
     } finally {
@@ -93,7 +113,7 @@ export function OwnerPortalView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, user?.role]);
 
-  if (!user || user.role !== 'owner') {
+  if (!user || !isAuthorizedOwner) {
     return (
       <div className="mx-auto max-w-xl px-4 py-14">
         <div className="sf-glass-glow rounded-3xl p-8 text-center space-y-4">
@@ -129,9 +149,9 @@ export function OwnerPortalView({
     e.preventDefault();
     setSubmitting(true);
     try {
-      await apiRequest('/api/owner/properties', {
-        method: 'POST',
-        body: JSON.stringify({
+      if (isFirebaseSessionActive()) {
+        await createOwnerPropertyInFirestore({
+          owner: user,
           name,
           area,
           address,
@@ -145,8 +165,27 @@ export function OwnerPortalView({
           roomTitle,
           availableUnits,
           image,
-        }),
-      });
+        });
+      } else {
+        await apiRequest('/api/owner/properties', {
+          method: 'POST',
+          body: JSON.stringify({
+            name,
+            area,
+            address,
+            category,
+            bookingMode,
+            price,
+            billingUnit,
+            securityDeposit,
+            maxGuests,
+            description,
+            roomTitle,
+            availableUnits,
+            image,
+          }),
+        });
+      }
       setName('');
       setAddress('');
       setDescription('');
@@ -163,10 +202,14 @@ export function OwnerPortalView({
 
   const handleDecision = async (bookingId: string, decision: 'accept' | 'reject') => {
     try {
-      await apiRequest(`/api/owner/bookings/${bookingId}/decision`, {
-        method: 'POST',
-        body: JSON.stringify({ decision }),
-      });
+      if (isFirebaseSessionActive()) {
+        await ownerBookingDecisionInFirestore(user.id, bookingId, decision);
+      } else {
+        await apiRequest(`/api/owner/bookings/${bookingId}/decision`, {
+          method: 'POST',
+          body: JSON.stringify({ decision }),
+        });
+      }
       onNotifyToast(
         decision === 'accept'
           ? 'Booking accepted! Customer notified to complete payment.'
@@ -181,10 +224,14 @@ export function OwnerPortalView({
   const handleTogglePropertyStatus = async (prop: Property) => {
     const nextStatus = prop.status === 'published' ? 'paused' : 'published';
     try {
-      await apiRequest(`/api/owner/properties/${prop.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status: nextStatus }),
-      });
+      if (isFirebaseSessionActive()) {
+        await toggleOwnerPropertyStatusInFirestore(prop);
+      } else {
+        await apiRequest(`/api/owner/properties/${prop.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: nextStatus }),
+        });
+      }
       await loadOwnerData();
       onPropertyPublished();
     } catch (err) {
@@ -526,16 +573,31 @@ export function OwnerPortalView({
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (!replyText.trim()) return;
-                await apiRequest('/api/messages', {
-                  method: 'POST',
-                  body: JSON.stringify({
-                    propertyId: replyBooking.propertyId,
-                    bookingId: replyBooking.id,
-                    text: replyText.trim(),
-                  }),
-                });
-                setReplyText('');
-                await loadOwnerData();
+                try {
+                  if (isFirebaseSessionActive()) {
+                    await sendMessageInFirestore({
+                      sender: user,
+                      propertyId: replyBooking.propertyId,
+                      ownerId: user.id,
+                      customerId: replyBooking.customerId,
+                      bookingId: replyBooking.id,
+                      text: replyText.trim(),
+                    });
+                  } else {
+                    await apiRequest('/api/messages', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        propertyId: replyBooking.propertyId,
+                        bookingId: replyBooking.id,
+                        text: replyText.trim(),
+                      }),
+                    });
+                  }
+                  setReplyText('');
+                  await loadOwnerData();
+                } catch (err) {
+                  onNotifyToast(err instanceof Error ? err.message : 'Failed to send reply.');
+                }
               }}
               className="flex gap-2"
             >

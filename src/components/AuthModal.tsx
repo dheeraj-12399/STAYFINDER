@@ -1,13 +1,55 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { signInWithPopup } from 'firebase/auth';
 import { ShieldCheck, X } from 'lucide-react';
 import type { UserProfile, UserRole } from '../types/stayfinder';
 import { apiRequest, setAuthToken } from '../lib/api';
+import { auth, googleAuthProvider } from '../lib/firebase';
+import {
+  migrateCatalogToFirestoreIfEmpty,
+  setInteractiveAuthInFlight,
+  syncFirebaseUserToFirestore,
+} from '../lib/firestoreDb';
 
 interface AuthModalProps {
   open: boolean;
   defaultRole: UserRole;
   onClose: () => void;
   onSuccess: (user: UserProfile) => void;
+}
+
+function getFriendlyFirebaseAuthError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  switch (code) {
+    case 'auth/popup-closed-by-user':
+      return 'Google sign-in popup was closed before completion. Please try again.';
+    case 'auth/cancelled-popup-request':
+      return 'Another sign-in popup is already open. Please complete or close it.';
+    case 'auth/popup-blocked':
+      return 'Your browser blocked the Google sign-in popup. Please allow popups for this site and retry.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorized in Firebase Auth settings. Add this host to Authorized Domains in Firebase Console.';
+    case 'auth/operation-not-allowed':
+      return 'Google Sign-In provider is disabled in Firebase Console. Enable Google sign-in under Authentication -> Sign-in method.';
+    case 'auth/network-request-failed':
+      return 'Network error while contacting Google authentication. Check your connection and retry.';
+    default: {
+      if (err instanceof Error) {
+        try {
+          const parsed = JSON.parse(err.message) as { error?: string };
+          if (parsed && typeof parsed.error === 'string') {
+            return `Unable to sync profile: ${parsed.error}`;
+          }
+        } catch {
+          // Plain error message
+        }
+        return err.message;
+      }
+      return 'Google authentication failed.';
+    }
+  }
 }
 
 export function AuthModal({ open, defaultRole, onClose, onSuccess }: AuthModalProps) {
@@ -20,22 +62,38 @@ export function AuthModal({ open, defaultRole, onClose, onSuccess }: AuthModalPr
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (open) {
+      setRole(defaultRole);
+      setError(null);
+    }
+  }, [open, defaultRole]);
+
   if (!open) return null;
 
   const handleGoogleLogin = async (targetRole: UserRole) => {
     setError(null);
     setLoading(true);
+    setInteractiveAuthInFlight(true);
     try {
+      const cred = await signInWithPopup(auth, googleAuthProvider);
+      if (!cred.user.emailVerified) {
+        throw new Error('A verified Google email address is required to continue.');
+      }
+      const idToken = await cred.user.getIdToken();
       const res = await apiRequest<{ user: UserProfile; token?: string }>('/api/auth/google', {
         method: 'POST',
-        body: JSON.stringify({ role: targetRole }),
+        body: JSON.stringify({ idToken }),
       });
       if (res.token) setAuthToken(res.token);
-      onSuccess(res.user);
+      const syncedUser = await syncFirebaseUserToFirestore(res.user, targetRole);
+      await migrateCatalogToFirestoreIfEmpty();
+      onSuccess(syncedUser);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google authentication failed.');
+      setError(getFriendlyFirebaseAuthError(err));
     } finally {
+      setInteractiveAuthInFlight(false);
       setLoading(false);
     }
   };

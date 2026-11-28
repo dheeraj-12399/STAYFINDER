@@ -401,7 +401,8 @@ export function Navbar({
                   <UserIcon className="h-3.5 w-3.5 text-cyan-300" />
                   <span>Account &amp; Messages</span>
                 </button>
-                {user.role === 'owner' && (
+                {(user.role === 'owner' ||
+                  user.email.toLowerCase() === 'dheerajchukka886@gmail.com') && (
                   <button
                     type="button"
                     onClick={() => {
@@ -433,7 +434,11 @@ export function Navbar({
           <button
             type="button"
             onClick={() => {
-              if (user?.role === 'owner') {
+              if (
+                user &&
+                (user.role === 'owner' ||
+                  user.email.toLowerCase() === 'dheerajchukka886@gmail.com')
+              ) {
                 onNavigate('owner');
               } else {
                 onOpenAuth('owner');

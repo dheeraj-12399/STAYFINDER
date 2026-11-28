@@ -42,14 +42,18 @@ export type UserRole = 'customer' | 'owner';
 
 export interface UserProfile {
   id: string;
+  firebaseUid?: string;
   name: string;
   email: string;
   phone: string;
   role: UserRole;
   authProvider: 'google' | 'email';
   avatarInitials: string;
+  avatarUrl?: string;
+  accountStatus?: 'active' | 'suspended';
   city: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface RoomInventory {
@@ -67,6 +71,7 @@ export interface RoomInventory {
 export interface PropertyReview {
   id: string;
   propertyId: string;
+  bookingId?: string;
   userId: string;
   authorName: string;
   rating: number;
@@ -183,3 +188,19 @@ export interface PlatformStats {
   areaCounts: Record<string, number>;
   categoryCounts: Record<string, number>;
 }
+
+export interface CoastalWeather {
+  area: string;
+  city: 'Visakhapatnam';
+  temperatureC: number;
+  feelsLikeC: number;
+  humidity: number;
+  windKmh: number;
+  weatherCode: number;
+  condition: string;
+  coastalNote: string;
+  isDay: boolean;
+  observedAt: string;
+  source: string;
+}
+

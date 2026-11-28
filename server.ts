@@ -4,11 +4,13 @@ import fs from 'fs';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { hashPassword, store, verifyPassword, type StoredUser } from './server/store.ts';
+import { verifyFirebaseIdToken } from './server/firebaseAdmin.ts';
 import {
   ACCOMMODATION_CATEGORIES,
   VIZAG_AREAS,
   type AppNotification,
   type BookingRecord,
+  type CoastalWeather,
   type MessageItem,
   type PlatformStats,
   type Property,
@@ -16,6 +18,67 @@ import {
   type UserProfile,
   type UserRole,
 } from './src/types/stayfinder.ts';
+
+const VIZAG_WEATHER_COORDS: Record<string, { lat: number; lng: number }> = {
+  Visakhapatnam: { lat: 17.6868, lng: 83.2185 },
+  'Beach Road': { lat: 17.7145, lng: 83.3238 },
+  Rushikonda: { lat: 17.7824, lng: 83.3852 },
+  'MVP Colony': { lat: 17.7418, lng: 83.3346 },
+  Madhurawada: { lat: 17.7955, lng: 83.3567 },
+  Seethammadhara: { lat: 17.7401, lng: 83.3106 },
+  'Dwaraka Nagar': { lat: 17.7289, lng: 83.3065 },
+  Akkayyapalem: { lat: 17.7351, lng: 83.2974 },
+  Gajuwaka: { lat: 17.6868, lng: 83.2089 },
+};
+
+const weatherCache = new Map<string, { data: CoastalWeather; expiresAt: number }>();
+
+function mapWmoWeather(
+  code: number,
+  windKmh: number,
+  isDay: boolean
+): { condition: string; coastalNote: string } {
+  if (code === 0) {
+    return {
+      condition: isDay ? 'Sunny Coast' : 'Clear Coastal Night',
+      coastalNote: windKmh >= 15 ? 'Fresh Bay of Bengal breeze' : 'Calm sea horizon',
+    };
+  }
+  if (code === 1 || code === 2) {
+    return {
+      condition: 'Partly Cloudy',
+      coastalNote: windKmh >= 15 ? 'Breezy along Beach Road' : 'Mild coastal air',
+    };
+  }
+  if (code === 3) {
+    return {
+      condition: 'Coastal Overcast',
+      coastalNote: 'Soft cloud cover over Bay',
+    };
+  }
+  if (code === 45 || code === 48) {
+    return {
+      condition: 'Sea Mist & Fog',
+      coastalNote: 'Hazy coastal visibility',
+    };
+  }
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+    return {
+      condition: code >= 63 || code >= 81 ? 'Coastal Showers' : 'Light Drizzle',
+      coastalNote: 'Wet coastal breeze',
+    };
+  }
+  if (code >= 95) {
+    return {
+      condition: 'Bay Thunderstorm',
+      coastalNote: 'Gusty coastal squalls',
+    };
+  }
+  return {
+    condition: 'Coastal Conditions',
+    coastalNote: 'Bay of Bengal microclimate',
+  };
+}
 
 const PORT = Number(process.env.PORT) || 3000;
 const COOKIE_NAME = 'stayfinder_session';
@@ -110,9 +173,10 @@ function setSessionCookie(req: express.Request, res: express.Response, user: Sto
     httpOnly: true,
     sameSite: isHttps ? 'none' : 'lax',
     secure: isHttps,
+    partitioned: isHttps,
     path: '/',
     maxAge: 7 * 24 * 60 * 60 * 1000,
-  });
+  } as express.CookieOptions);
   return token;
 }
 
@@ -138,11 +202,114 @@ function createNotification(
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', true);
   app.use(express.json({ limit: '2mb' }));
 
-  // --- HEALTH & STATS ---
+  // CSRF check for cookie-authenticated API mutations
+  app.use('/api', (req, res, next) => {
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+      const hasBearer = req.headers.authorization?.startsWith('Bearer ');
+      const hasCustomHeader = req.headers['x-requested-with'] === 'StayFinder';
+      const origin = req.headers.origin;
+      const expectedHost = (req.headers['x-forwarded-host'] || req.headers.host) as string | undefined;
+      let sameOrigin = false;
+      if (origin && expectedHost) {
+        try {
+          sameOrigin = new URL(origin).host === expectedHost;
+        } catch {
+          sameOrigin = false;
+        }
+      }
+      if (!hasBearer && !hasCustomHeader && !sameOrigin) {
+        return res.status(403).json({ error: 'Cross-site request blocked.' });
+      }
+    }
+    return next();
+  });
+
+  // --- HEALTH, WEATHER & STATS ---
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, city: 'Visakhapatnam', timestamp: new Date().toISOString() });
+  });
+
+  app.get('/api/weather', async (req, res) => {
+    const rawArea = typeof req.query.area === 'string' ? req.query.area.trim() : 'Visakhapatnam';
+    const areaKey = Object.prototype.hasOwnProperty.call(VIZAG_WEATHER_COORDS, rawArea)
+      ? rawArea
+      : 'Visakhapatnam';
+    const forceRefresh = req.query.refresh === '1';
+
+    const cached = weatherCache.get(areaKey);
+    if (!forceRefresh && cached && cached.expiresAt > Date.now()) {
+      return res.json({ weather: cached.data });
+    }
+
+    const coords = VIZAG_WEATHER_COORDS[areaKey];
+    const url = new URL('https://api.open-meteo.com/v1/forecast');
+    url.searchParams.set('latitude', String(coords.lat));
+    url.searchParams.set('longitude', String(coords.lng));
+    url.searchParams.set(
+      'current',
+      'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m'
+    );
+    url.searchParams.set('timezone', 'Asia/Kolkata');
+
+    try {
+      const upstream = await fetch(url.toString(), {
+        signal: AbortSignal.timeout(6000),
+        headers: { Accept: 'application/json' },
+      });
+      if (!upstream.ok) {
+        throw new Error(`Weather API responded with status ${upstream.status}`);
+      }
+      const json = (await upstream.json()) as {
+        current?: {
+          temperature_2m?: number;
+          relative_humidity_2m?: number;
+          apparent_temperature?: number;
+          is_day?: number;
+          weather_code?: number;
+          wind_speed_10m?: number;
+          time?: string;
+        };
+      };
+      const cur = json.current;
+      if (!cur || typeof cur.temperature_2m !== 'number') {
+        throw new Error('Malformed Open-Meteo weather response');
+      }
+
+      const windKmh = Math.round(cur.wind_speed_10m ?? 0);
+      const isDay = cur.is_day !== 0;
+      const weatherCode = Number(cur.weather_code ?? 0);
+      const mapped = mapWmoWeather(weatherCode, windKmh, isDay);
+
+      const weather: CoastalWeather = {
+        area: areaKey,
+        city: 'Visakhapatnam',
+        temperatureC: Math.round(cur.temperature_2m),
+        feelsLikeC: Math.round(cur.apparent_temperature ?? cur.temperature_2m),
+        humidity: Math.round(cur.relative_humidity_2m ?? 0),
+        windKmh,
+        weatherCode,
+        condition: mapped.condition,
+        coastalNote: mapped.coastalNote,
+        isDay,
+        observedAt: cur.time || new Date().toISOString(),
+        source: 'Open-Meteo',
+      };
+
+      weatherCache.set(areaKey, {
+        data: weather,
+        expiresAt: Date.now() + 10 * 60 * 1000,
+      });
+      return res.json({ weather });
+    } catch (err) {
+      if (cached) {
+        return res.json({ weather: cached.data });
+      }
+      console.error('Failed to fetch Visakhapatnam weather:', err);
+      return res.status(503).json({ error: 'Unable to fetch live Visakhapatnam weather.' });
+    }
   });
 
   app.get('/api/stats', (_req, res) => {
@@ -246,19 +413,85 @@ async function startServer() {
     return res.status(201).json({ user: sanitizeUser(newUser), token });
   });
 
-  app.post('/api/auth/google', (req, res) => {
-    const { role } = req.body || {};
-    const targetRole: UserRole = role === 'owner' ? 'owner' : 'customer';
-    const db = store.getState();
-    const user =
-      targetRole === 'owner'
-        ? db.users.find((u) => u.role === 'owner')
-        : db.users.find((u) => u.role === 'customer');
-    if (!user) {
-      return res.status(404).json({ error: 'Account unavailable.' });
+  app.post('/api/auth/google', async (req, res) => {
+    const { idToken } = req.body || {};
+    if (typeof idToken !== 'string' || idToken.trim().length < 20) {
+      return res.status(400).json({ error: 'Valid Firebase ID token is required.' });
     }
-    const token = setSessionCookie(req, res, user);
-    return res.json({ user: sanitizeUser(user), token });
+
+    try {
+      const decoded = await verifyFirebaseIdToken(idToken.trim());
+      const email = decoded.email?.trim().toLowerCase();
+      if (!email || !decoded.email_verified) {
+        return res.status(401).json({ error: 'Verified Google email address is required.' });
+      }
+
+      const displayName =
+        (typeof decoded.name === 'string' && decoded.name.trim()) ||
+        email.split('@')[0] ||
+        'StayFinder Guest';
+      const initials =
+        displayName
+          .split(/\s+/)
+          .slice(0, 2)
+          .map((s) => s[0]?.toUpperCase() || '')
+          .join('') || 'SF';
+
+      const db = store.getState();
+      let user =
+        db.users.find((u) => u.firebaseUid === decoded.uid) ||
+        db.users.find((u) => u.email.toLowerCase() === email);
+
+      const nowIso = new Date().toISOString();
+
+      if (user) {
+        user.firebaseUid = decoded.uid;
+        user.name = displayName;
+        user.avatarInitials = initials;
+        user.avatarUrl = typeof decoded.picture === 'string' ? decoded.picture : user.avatarUrl;
+        user.authProvider = 'google';
+        user.accountStatus = user.accountStatus || 'active';
+        user.updatedAt = nowIso;
+      } else {
+        // Default new Google accounts strictly to customer; never trust client-submitted roles
+        const assignedRole: UserRole = 'customer';
+        user = {
+          id: decoded.uid,
+          firebaseUid: decoded.uid,
+          name: displayName,
+          email,
+          phone:
+            typeof decoded.phone_number === 'string' && decoded.phone_number
+              ? decoded.phone_number
+              : '+91 98480 00000',
+          role: assignedRole,
+          authProvider: 'google',
+          avatarInitials: initials,
+          avatarUrl: typeof decoded.picture === 'string' ? decoded.picture : undefined,
+          accountStatus: 'active',
+          city: 'Visakhapatnam',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          passwordHash: hashPassword(crypto.randomBytes(24).toString('hex')),
+        };
+        db.users.push(user);
+        createNotification(
+          user.id,
+          'security',
+          'Welcome to StayFinder Visakhapatnam',
+          'Your Google-verified StayFinder account is active.'
+        );
+      }
+
+      store.commit();
+      const token = setSessionCookie(req, res, user);
+      return res.json({ user: sanitizeUser(user), token });
+    } catch (err) {
+      console.error('Firebase ID token verification failed:', err);
+      return res.status(401).json({
+        error: 'Invalid or expired Google sign-in token. Please try signing in again.',
+      });
+    }
   });
 
   app.post('/api/auth/logout', (req, res) => {

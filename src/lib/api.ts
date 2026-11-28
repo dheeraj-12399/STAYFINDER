@@ -1,4 +1,3 @@
-const TOKEN_KEY = 'stayfinder_session_token';
 let memoryToken: string | null = null;
 
 export class ApiError extends Error {
@@ -10,36 +9,18 @@ export class ApiError extends Error {
 }
 
 export function getAuthToken(): string | null {
-  if (memoryToken) return memoryToken;
-  try {
-    const stored = window.localStorage.getItem(TOKEN_KEY);
-    if (stored) {
-      memoryToken = stored;
-      return stored;
-    }
-  } catch {
-    // Ignore storage access errors in restricted contexts
-  }
-  return null;
+  return memoryToken;
 }
 
 export function setAuthToken(token: string | null) {
   memoryToken = token;
-  try {
-    if (token) {
-      window.localStorage.setItem(TOKEN_KEY, token);
-    } else {
-      window.localStorage.removeItem(TOKEN_KEY);
-    }
-  } catch {
-    // Ignore storage access errors in restricted contexts
-  }
 }
 
 export async function apiRequest<T>(url: string, options?: RequestInit): Promise<T> {
   const token = getAuthToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'X-Requested-With': 'StayFinder',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...((options?.headers as Record<string, string>) || {}),
   };

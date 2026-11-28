@@ -22,6 +22,12 @@ import type {
   UserProfile,
 } from '../types/stayfinder';
 import { apiRequest, formatINR } from '../lib/api';
+import {
+  fetchPropertyDetailsFromFirestore,
+  isFirebaseSessionActive,
+  sendMessageInFirestore,
+  submitReviewInFirestore,
+} from '../lib/firestoreDb';
 
 interface PropertyDetailsViewProps {
   property: Property;
@@ -88,15 +94,32 @@ export function PropertyDetailsView({
   const [submittingReview, setSubmittingReview] = useState(false);
 
   useEffect(() => {
+    let active = true;
     setActiveImage(0);
     setSelectedRoomId(property.rooms[0]?.id || '');
     setLoadingReviews(true);
-    apiRequest<{ property: Property; reviews: PropertyReview[] }>(
-      `/api/properties/${property.id}`
-    )
-      .then((res) => setReviews(res.reviews))
-      .catch(() => setReviews([]))
-      .finally(() => setLoadingReviews(false));
+
+    (async () => {
+      try {
+        const fsDetails = await fetchPropertyDetailsFromFirestore(property.id);
+        if (fsDetails && active) {
+          setReviews(fsDetails.reviews);
+          return;
+        }
+        const res = await apiRequest<{ property: Property; reviews: PropertyReview[] }>(
+          `/api/properties/${property.id}`
+        );
+        if (active) setReviews(res.reviews);
+      } catch {
+        if (active) setReviews([]);
+      } finally {
+        if (active) setLoadingReviews(false);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
   }, [property.id, property.rooms]);
 
   const selectedRoom =
@@ -115,13 +138,23 @@ export function PropertyDetailsView({
     if (!messageText.trim()) return;
     setSendingMsg(true);
     try {
-      await apiRequest('/api/messages', {
-        method: 'POST',
-        body: JSON.stringify({
+      if (isFirebaseSessionActive()) {
+        await sendMessageInFirestore({
+          sender: user,
           propertyId: property.id,
+          ownerId: property.ownerId,
+          customerId: user.id,
           text: messageText.trim(),
-        }),
-      });
+        });
+      } else {
+        await apiRequest('/api/messages', {
+          method: 'POST',
+          body: JSON.stringify({
+            propertyId: property.id,
+            text: messageText.trim(),
+          }),
+        });
+      }
       setMessageText('');
       setMessageOpen(false);
       onNotifyToast(`Message sent to ${property.ownerName}. View replies in Account -> Messages.`);
@@ -140,14 +173,24 @@ export function PropertyDetailsView({
     }
     setSubmittingReview(true);
     try {
-      const res = await apiRequest<{ review: PropertyReview }>(
-        `/api/properties/${property.id}/reviews`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ rating: reviewRating, comment: reviewComment }),
-        }
-      );
-      setReviews((prev) => [res.review, ...prev]);
+      if (isFirebaseSessionActive()) {
+        const review = await submitReviewInFirestore({
+          user,
+          property,
+          rating: reviewRating,
+          comment: reviewComment,
+        });
+        setReviews((prev) => [review, ...prev]);
+      } else {
+        const res = await apiRequest<{ review: PropertyReview }>(
+          `/api/properties/${property.id}/reviews`,
+          {
+            method: 'POST',
+            body: JSON.stringify({ rating: reviewRating, comment: reviewComment }),
+          }
+        );
+        setReviews((prev) => [res.review, ...prev]);
+      }
       setReviewComment('');
       onNotifyToast('Thank you! Your verified stay review has been published.');
     } catch (err) {

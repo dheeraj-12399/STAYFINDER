@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
 import {
   ArrowRight,
   ChevronDown,
@@ -22,6 +23,25 @@ import {
   type VizagArea,
 } from './types/stayfinder';
 import { ApiError, apiRequest, setAuthToken } from './lib/api';
+import { auth, testFirestoreConnection } from './lib/firebase';
+import {
+  cancelBookingInFirestore,
+  computeStatsFromFirestore,
+  createSavedSearchInFirestore,
+  deleteSavedSearchInFirestore,
+  fetchPublishedPropertiesFromFirestore,
+  fetchUserPrivateDataFromFirestore,
+  filterAndSortProperties,
+  isFirebaseSessionActive,
+  isInteractiveAuthInFlight,
+  markNotificationsReadInFirestore,
+  migrateCatalogToFirestoreIfEmpty,
+  payBookingInFirestore,
+  sendMessageInFirestore,
+  syncFirebaseUserToFirestore,
+  toggleFavoriteInFirestore,
+  updateFirestoreUserProfile,
+} from './lib/firestoreDb';
 import { SplashReveal } from './components/SplashReveal';
 import { FloatingDecor } from './components/FloatingDecor';
 import { Navbar, type ActiveTab } from './components/Navbar';
@@ -38,6 +58,7 @@ import { OwnerPortalView } from './components/OwnerPortalView';
 import { AuthModal } from './components/AuthModal';
 import { TourModal } from './components/TourModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { VizagWeatherWidget } from './components/VizagWeatherWidget';
 
 const DEFAULT_FILTERS: SearchFilters = {
   area: 'Visakhapatnam',
@@ -55,11 +76,17 @@ export default function App() {
 
   // Auth & User State
   const [user, setUser] = useState<UserProfile | null>(null);
+  const currentUserRef = useRef<UserProfile | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authDefaultRole, setAuthDefaultRole] = useState<UserRole>('customer');
 
+  useEffect(() => {
+    currentUserRef.current = user;
+  }, [user]);
+
   // Data State
   const [stats, setStats] = useState<PlatformStats | null>(null);
+  const [allPublishedProperties, setAllPublishedProperties] = useState<Property[]>([]);
   const [featuredProperties, setFeaturedProperties] = useState<Property[]>([]);
   const [exploreProperties, setExploreProperties] = useState<Property[]>([]);
   const [exploreLoading, setExploreLoading] = useState(false);
@@ -122,58 +149,136 @@ export default function App() {
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
 
-  // Load initial stats, featured properties, and auth session
+  // Load initial stats and featured properties (Firestore primary, Express read-only fallback)
   const loadPublicData = useCallback(async () => {
     try {
-      const [statsRes, propsRes, meRes] = await Promise.all([
+      const fsCatalog = await fetchPublishedPropertiesFromFirestore();
+      if (fsCatalog.fromFirestore) {
+        const fsStats = await computeStatsFromFirestore(fsCatalog.properties);
+        setAllPublishedProperties(fsCatalog.properties);
+        setStats(fsStats);
+        setFeaturedProperties(filterAndSortProperties(fsCatalog.properties, { sort: 'rating' }));
+        return;
+      }
+    } catch (err) {
+      console.warn('Firestore public read fallback:', err);
+    }
+
+    try {
+      const [statsRes, propsRes] = await Promise.all([
         apiRequest<PlatformStats>('/api/stats'),
         apiRequest<{ properties: Property[] }>('/api/properties?sort=rating'),
-        apiRequest<{ user: UserProfile | null }>('/api/auth/me'),
       ]);
+      setAllPublishedProperties(propsRes.properties);
       setStats(statsRes);
       setFeaturedProperties(propsRes.properties);
-      setUser(meRes.user);
     } catch (err) {
       console.error('Error loading public data:', err);
     }
   }, []);
 
-  const loadUserPrivateData = useCallback(async (signedInUser: UserProfile | null) => {
-    if (!signedInUser) {
-      setFavoriteIds([]);
-      setFavoriteProperties([]);
-      setSavedSearches([]);
-      setBookings([]);
-      setNotifications([]);
-      setMessages([]);
-      return;
-    }
-    try {
-      const [favRes, bkgRes, notifRes, msgRes] = await Promise.all([
-        apiRequest<{
-          favoriteIds: string[];
-          properties: Property[];
-          savedSearches: SavedSearch[];
-        }>('/api/favorites'),
-        apiRequest<{ bookings: BookingRecord[] }>('/api/bookings'),
-        apiRequest<{ notifications: AppNotification[] }>('/api/notifications'),
-        apiRequest<{ messages: MessageItem[] }>('/api/messages'),
-      ]);
-      setFavoriteIds(favRes.favoriteIds);
-      setFavoriteProperties(favRes.properties);
-      setSavedSearches(favRes.savedSearches);
-      setBookings(bkgRes.bookings);
-      setNotifications(notifRes.notifications);
-      setMessages(msgRes.messages);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        setAuthToken(null);
-        setUser(null);
+  const loadUserPrivateData = useCallback(
+    async (signedInUser: UserProfile | null) => {
+      if (!signedInUser) {
+        setFavoriteIds([]);
+        setFavoriteProperties([]);
+        setSavedSearches([]);
+        setBookings([]);
+        setNotifications([]);
+        setMessages([]);
         return;
       }
-      console.error('Error loading user data:', err);
-    }
-  }, []);
+      if (isFirebaseSessionActive()) {
+        try {
+          const fsPrivate = await fetchUserPrivateDataFromFirestore(
+            signedInUser.id,
+            allPublishedProperties
+          );
+          setFavoriteIds(fsPrivate.favoriteIds);
+          setFavoriteProperties(fsPrivate.favoriteProperties);
+          setSavedSearches(fsPrivate.savedSearches);
+          setBookings(fsPrivate.bookings);
+          setNotifications(fsPrivate.notifications);
+          setMessages(fsPrivate.messages);
+        } catch (err) {
+          console.error('Error loading Firestore user data:', err);
+        }
+        return;
+      }
+
+      try {
+        const [favRes, bkgRes, notifRes, msgRes] = await Promise.all([
+          apiRequest<{
+            favoriteIds: string[];
+            properties: Property[];
+            savedSearches: SavedSearch[];
+          }>('/api/favorites'),
+          apiRequest<{ bookings: BookingRecord[] }>('/api/bookings'),
+          apiRequest<{ notifications: AppNotification[] }>('/api/notifications'),
+          apiRequest<{ messages: MessageItem[] }>('/api/messages'),
+        ]);
+        setFavoriteIds(favRes.favoriteIds);
+        setFavoriteProperties(favRes.properties);
+        setSavedSearches(favRes.savedSearches);
+        setBookings(bkgRes.bookings);
+        setNotifications(notifRes.notifications);
+        setMessages(msgRes.messages);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          setAuthToken(null);
+          setUser(null);
+          return;
+        }
+        console.error('Error loading user data:', err);
+      }
+    },
+    [allPublishedProperties]
+  );
+
+  // Startup Firestore connectivity probe + Firebase Auth + session hydration
+  useEffect(() => {
+    void testFirestoreConnection();
+
+    apiRequest<{ user: UserProfile | null }>('/api/auth/me')
+      .then((res) => {
+        if (res.user && !auth.currentUser) {
+          setUser(res.user);
+        }
+      })
+      .catch(() => {});
+
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser) {
+        if (currentUserRef.current?.authProvider === 'google') {
+          setUser(null);
+        }
+        return;
+      }
+      if (!fbUser.emailVerified) return;
+      if (isInteractiveAuthInFlight() || currentUserRef.current?.firebaseUid === fbUser.uid) {
+        return;
+      }
+
+      try {
+        const idToken = await fbUser.getIdToken();
+        const res = await apiRequest<{ user: UserProfile; token?: string }>('/api/auth/google', {
+          method: 'POST',
+          body: JSON.stringify({ idToken }),
+        });
+        if (res.token) setAuthToken(res.token);
+        const synced = await syncFirebaseUserToFirestore(res.user);
+        setUser(synced);
+        const migrated = await migrateCatalogToFirestoreIfEmpty();
+        if (migrated.imported > 0) {
+          await loadPublicData();
+        }
+      } catch (err) {
+        console.error('Firebase auth hydration error:', err);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [loadPublicData]);
 
   useEffect(() => {
     loadPublicData();
@@ -183,12 +288,31 @@ export default function App() {
     loadUserPrivateData(user);
   }, [user, loadUserPrivateData]);
 
-  // Query backend whenever Explore filters change
+  // Query Firestore (or fallback API) whenever Explore filters change
   const fetchExploreProperties = useCallback(
     async (f: SearchFilters, sort: string, mode: string) => {
       setExploreLoading(true);
       setExploreError(null);
       try {
+        try {
+          const fsCatalog = await fetchPublishedPropertiesFromFirestore();
+          if (fsCatalog.fromFirestore) {
+            const filtered = filterAndSortProperties(fsCatalog.properties, {
+              area: f.area,
+              category: f.category,
+              q: f.query,
+              guests: f.guests,
+              maxBudget: f.maxBudget,
+              bookingMode: mode,
+              sort,
+            });
+            setExploreProperties(filtered);
+            return;
+          }
+        } catch (fsErr) {
+          console.warn('Explore Firestore query fallback:', fsErr);
+        }
+
         const params = new URLSearchParams();
         if (f.area && f.area !== 'Visakhapatnam') params.set('area', f.area);
         if (f.category && f.category !== 'All Types') params.set('category', f.category);
@@ -228,22 +352,37 @@ export default function App() {
     setAuthModalOpen(true);
   };
 
+  const canAccessOwnerPortal = useCallback(
+    (u: UserProfile | null) =>
+      Boolean(
+        u &&
+          (u.role === 'owner' || u.email.toLowerCase() === 'dheerajchukka886@gmail.com')
+      ),
+    []
+  );
+
   const handleToggleFavorite = async (propertyId: string) => {
     if (!user) {
       handleOpenAuth('customer');
       return;
     }
     try {
-      const res = await apiRequest<{ favoriteIds: string[]; saved: boolean }>(
-        '/api/favorites/toggle',
-        {
-          method: 'POST',
-          body: JSON.stringify({ propertyId }),
-        }
-      );
-      setFavoriteIds(res.favoriteIds);
-      showToast(res.saved ? 'Saved to your Visakhapatnam shortlist.' : 'Removed from saved.');
-      loadUserPrivateData(user);
+      if (isFirebaseSessionActive()) {
+        const res = await toggleFavoriteInFirestore(user.id, propertyId);
+        showToast(res.saved ? 'Saved to your Visakhapatnam shortlist.' : 'Removed from saved.');
+        await loadUserPrivateData(user);
+      } else {
+        const res = await apiRequest<{ favoriteIds: string[]; saved: boolean }>(
+          '/api/favorites/toggle',
+          {
+            method: 'POST',
+            body: JSON.stringify({ propertyId }),
+          }
+        );
+        setFavoriteIds(res.favoriteIds);
+        showToast(res.saved ? 'Saved to your Visakhapatnam shortlist.' : 'Removed from saved.');
+        await loadUserPrivateData(user);
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to update saved stays.');
     }
@@ -289,23 +428,33 @@ export default function App() {
       return;
     }
     try {
-      await apiRequest('/api/saved-searches', {
-        method: 'POST',
-        body: JSON.stringify({
+      if (isFirebaseSessionActive()) {
+        await createSavedSearchInFirestore(user.id, {
           area: filters.area,
           category: filters.category,
           maxBudget: filters.maxBudget,
           guests: filters.guests,
-        }),
-      });
+        });
+      } else {
+        await apiRequest('/api/saved-searches', {
+          method: 'POST',
+          body: JSON.stringify({
+            area: filters.area,
+            category: filters.category,
+            maxBudget: filters.maxBudget,
+            guests: filters.guests,
+          }),
+        });
+      }
       showToast('Search alert saved to your Saved tab.');
-      loadUserPrivateData(user);
+      await loadUserPrivateData(user);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not save search.');
     }
   };
 
   const handleLogout = async () => {
+    await signOut(auth).catch(() => {});
     await apiRequest('/api/auth/logout', { method: 'POST' }).catch(() => {});
     setAuthToken(null);
     setUser(null);
@@ -386,8 +535,12 @@ export default function App() {
         }}
         onOpenAuth={handleOpenAuth}
         onMarkNotificationsRead={async () => {
-          await apiRequest('/api/notifications/read', { method: 'POST' });
-          loadUserPrivateData(user);
+          if (isFirebaseSessionActive()) {
+            await markNotificationsReadInFirestore(notifications);
+          } else {
+            await apiRequest('/api/notifications/read', { method: 'POST' });
+          }
+          await loadUserPrivateData(user);
         }}
         onLogout={handleLogout}
       />
@@ -503,13 +656,14 @@ export default function App() {
                   </div>
                 </motion.div>
 
-                {/* Hero Right Atmospheric Script Accent */}
-                <div className="hidden lg:flex flex-col items-end pt-2 pr-16 select-none pointer-events-none">
-                  <div className="font-script text-[28px] leading-tight text-white/90 -rotate-3 drop-shadow-[0_2px_16px_rgba(0,0,0,0.5)]">
+                {/* Hero Right Atmospheric Script Accent + Mini Coastal Weather */}
+                <div className="flex flex-col items-start lg:items-end justify-between gap-4 pt-1 lg:pt-2 lg:pr-8">
+                  <div className="hidden lg:block font-script text-[28px] leading-tight text-white/90 -rotate-3 drop-shadow-[0_2px_16px_rgba(0,0,0,0.5)] select-none pointer-events-none">
                     Experience
                     <br />
                     <span className="pl-3">Vizag Better...</span>
                   </div>
+                  <VizagWeatherWidget area={filters.area} theme={theme} />
                 </div>
               </div>
 
@@ -568,7 +722,7 @@ export default function App() {
             <LowerFeaturePanels
               onExploreAreas={() => handleNavigate('discover')}
               onStartListing={() => {
-                if (user?.role === 'owner') {
+                if (canAccessOwnerPortal(user)) {
                   handleNavigate('owner');
                 } else {
                   handleOpenAuth('owner');
@@ -699,40 +853,85 @@ export default function App() {
               handleNavigate('explore');
             }}
             onDeleteSavedSearch={async (id) => {
-              await apiRequest(`/api/saved-searches/${id}`, { method: 'DELETE' });
-              loadUserPrivateData(user);
+              if (isFirebaseSessionActive() && user) {
+                await deleteSavedSearchInFirestore(user.id, id);
+              } else {
+                await apiRequest(`/api/saved-searches/${id}`, { method: 'DELETE' });
+              }
+              await loadUserPrivateData(user);
             }}
             onPayBooking={async (bookingId) => {
-              await apiRequest(`/api/bookings/${bookingId}/pay`, {
-                method: 'POST',
-                body: JSON.stringify({ paymentMethod: 'UPI Instant' }),
-              });
+              if (isFirebaseSessionActive() && user) {
+                await payBookingInFirestore(user.id, bookingId, 'UPI Instant');
+              } else {
+                await apiRequest(`/api/bookings/${bookingId}/pay`, {
+                  method: 'POST',
+                  body: JSON.stringify({ paymentMethod: 'UPI Instant' }),
+                });
+              }
               showToast('Payment verified and booking confirmed.');
               await Promise.all([loadUserPrivateData(user), loadPublicData()]);
             }}
             onCancelBooking={async (bookingId) => {
-              await apiRequest(`/api/bookings/${bookingId}/cancel`, { method: 'POST' });
+              if (isFirebaseSessionActive() && user) {
+                await cancelBookingInFirestore(user.id, bookingId);
+              } else {
+                await apiRequest(`/api/bookings/${bookingId}/cancel`, { method: 'POST' });
+              }
               showToast('Booking cancelled and inventory released.');
               await Promise.all([loadUserPrivateData(user), loadPublicData()]);
             }}
             onSendMessage={async (propertyId, bookingId, text) => {
-              await apiRequest('/api/messages', {
-                method: 'POST',
-                body: JSON.stringify({ propertyId, bookingId, text }),
-              });
-              loadUserPrivateData(user);
+              if (isFirebaseSessionActive() && user) {
+                const matchedBooking = bookings.find((b) => b.id === bookingId);
+                const matchedProp = allPublishedProperties.find((p) => p.id === propertyId);
+                const ownerId =
+                  matchedBooking?.ownerId || matchedProp?.ownerId || 'usr_owner_1';
+                const customerId = matchedBooking?.customerId || user.id;
+                await sendMessageInFirestore({
+                  sender: user,
+                  propertyId,
+                  ownerId,
+                  customerId,
+                  bookingId,
+                  text,
+                });
+              } else {
+                await apiRequest('/api/messages', {
+                  method: 'POST',
+                  body: JSON.stringify({ propertyId, bookingId, text }),
+                });
+              }
+              await loadUserPrivateData(user);
             }}
             onUpdateProfile={async (name, phone) => {
-              const res = await apiRequest<{ user: UserProfile }>('/api/account', {
-                method: 'PATCH',
-                body: JSON.stringify({ name, phone }),
-              });
-              setUser(res.user);
+              if (isFirebaseSessionActive() && user) {
+                await updateFirestoreUserProfile(user.id, name, phone);
+                const initials =
+                  name
+                    .trim()
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map((s) => s[0]?.toUpperCase() || '')
+                    .join('') || user.avatarInitials;
+                setUser({
+                  ...user,
+                  name: name.trim(),
+                  phone: phone.trim(),
+                  avatarInitials: initials,
+                });
+              } else {
+                const res = await apiRequest<{ user: UserProfile }>('/api/account', {
+                  method: 'PATCH',
+                  body: JSON.stringify({ name, phone }),
+                });
+                setUser(res.user);
+              }
               showToast('Account profile updated.');
             }}
             onLogout={handleLogout}
             onSwitchToOwnerPortal={() => {
-              if (user?.role === 'owner') {
+              if (canAccessOwnerPortal(user)) {
                 handleNavigate('owner');
               } else {
                 handleOpenAuth('owner');
@@ -778,7 +977,7 @@ export default function App() {
             <button
               type="button"
               onClick={() =>
-                user?.role === 'owner' ? handleNavigate('owner') : handleOpenAuth('owner')
+                canAccessOwnerPortal(user) ? handleNavigate('owner') : handleOpenAuth('owner')
               }
               className="hover:text-cyan-300"
             >
@@ -806,6 +1005,7 @@ export default function App() {
         onBookingCompleted={() => {
           loadUserPrivateData(user);
           loadPublicData();
+          fetchExploreProperties(filters, sortBy, bookingModeFilter);
         }}
         onViewBookings={() => handleNavigate('bookings')}
       />
@@ -815,9 +1015,12 @@ export default function App() {
         defaultRole={authDefaultRole}
         onClose={() => setAuthModalOpen(false)}
         onSuccess={(signedInUser) => {
+          currentUserRef.current = signedInUser;
           setUser(signedInUser);
           showToast(`Signed in as ${signedInUser.name}`);
-          if (authDefaultRole === 'owner' && signedInUser.role === 'owner') {
+          loadPublicData();
+          fetchExploreProperties(filters, sortBy, bookingModeFilter);
+          if (authDefaultRole === 'owner' && canAccessOwnerPortal(signedInUser)) {
             setActiveTab('owner');
           }
         }}

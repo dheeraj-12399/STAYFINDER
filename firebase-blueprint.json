@@ -1,0 +1,334 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "StayFinder authenticated user account and PII profile.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firebaseUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 180 },
+        "phone": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "role": { "type": "string", "enum": ["customer", "owner"] },
+        "authProvider": { "type": "string", "enum": ["google", "email"] },
+        "avatarInitials": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended"] },
+        "city": { "type": "string", "enum": ["Visakhapatnam"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "firebaseUid", "name", "email", "phone", "role", "authProvider", "avatarInitials", "accountStatus", "city", "createdAt", "updatedAt"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Authorized StayFinder administrator entry keyed by Firebase UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Property": {
+      "title": "Property",
+      "description": "Visakhapatnam accommodation property listing.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "area": { "type": "string", "enum": ["MVP Colony", "Madhurawada", "Rushikonda", "Gajuwaka", "Seethammadhara", "Dwaraka Nagar", "Akkayyapalem", "Beach Road"] },
+        "city": { "type": "string", "enum": ["Visakhapatnam"] },
+        "address": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "coordinates": { "type": "object" },
+        "category": { "type": "string", "enum": ["PGs", "Hostels", "Rooms", "Shared Rooms", "Flats", "Apartments", "Studio Apartments", "Co-living", "Guest Houses", "Short Stays"] },
+        "status": { "type": "string", "enum": ["published", "draft", "paused"] },
+        "verified": { "type": "boolean" },
+        "bookingMode": { "type": "string", "enum": ["instant", "owner_approval"] },
+        "price": { "type": "number" },
+        "billingUnit": { "type": "string", "enum": ["night", "month"] },
+        "securityDeposit": { "type": "number" },
+        "maxGuests": { "type": "number" },
+        "description": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "amenities": { "type": "array" },
+        "rules": { "type": "array" },
+        "policies": { "type": "array" },
+        "images": { "type": "array" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "ownerName", "name", "area", "city", "address", "coordinates", "category", "status", "verified", "bookingMode", "price", "billingUnit", "securityDeposit", "maxGuests", "description", "amenities", "rules", "policies", "images", "rating", "reviewCount", "createdAt", "updatedAt"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "Bookable room or unit inventory under a Visakhapatnam property.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyStatus": { "type": "string", "enum": ["published", "draft", "paused"] },
+        "propertyVerified": { "type": "boolean" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "occupancyLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "maxGuests": { "type": "number" },
+        "price": { "type": "number" },
+        "billingUnit": { "type": "string", "enum": ["night", "month"] },
+        "availableUnits": { "type": "number" },
+        "totalUnits": { "type": "number" },
+        "highlights": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "propertyId", "ownerId", "propertyStatus", "propertyVerified", "title", "occupancyLabel", "maxGuests", "price", "billingUnit", "availableUnits", "totalUnits", "highlights", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Customer accommodation reservation with hybrid instant hold or owner approval workflow.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "propertyImage": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "propertyArea": { "type": "string", "maxLength": 80 },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomTitle": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerEmail": { "type": "string", "format": "email", "maxLength": 180 },
+        "customerPhone": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "checkIn": { "type": "string", "minLength": 8, "maxLength": 32 },
+        "checkOut": { "type": "string", "minLength": 8, "maxLength": 32 },
+        "guests": { "type": "number" },
+        "stayUnits": { "type": "number" },
+        "billingUnit": { "type": "string", "enum": ["night", "month"] },
+        "baseAmount": { "type": "number" },
+        "serviceFee": { "type": "number" },
+        "depositAmount": { "type": "number" },
+        "gstAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "bookingMode": { "type": "string", "enum": ["instant", "owner_approval"] },
+        "status": { "type": "string", "enum": ["requested", "awaiting_owner", "accepted", "payment_pending", "confirmed", "rejected", "cancelled", "completed"] },
+        "holdExpiresAt": { "type": "string" },
+        "paymentId": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "paidAt": { "type": "string" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "referenceCode", "propertyId", "propertyName", "propertyImage", "propertyArea", "roomId", "roomTitle", "customerId", "customerName", "customerEmail", "customerPhone", "ownerId", "checkIn", "checkOut", "guests", "stayUnits", "billingUnit", "baseAmount", "serviceFee", "depositAmount", "gstAmount", "totalAmount", "bookingMode", "status", "notes", "createdAt", "updatedAt"]
+    },
+    "InventoryHold": {
+      "title": "InventoryHold",
+      "description": "15-minute or 30-minute temporary room inventory hold tied to a booking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitsHeld": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "converted", "released", "expired"] },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "bookingId", "propertyId", "roomId", "customerId", "ownerId", "unitsHeld", "status", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Verified payment record for a StayFinder booking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["INR"] },
+        "paymentMethod": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "status": { "type": "string", "enum": ["verified", "refunded"] },
+        "paidAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "bookingId", "customerId", "ownerId", "amount", "currency", "paymentMethod", "status", "paidAt"]
+    },
+    "BookingReceipt": {
+      "title": "BookingReceipt",
+      "description": "Issued INR receipt for a confirmed StayFinder booking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "paymentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyName": { "type": "string", "maxLength": 160 },
+        "baseAmount": { "type": "number" },
+        "serviceFee": { "type": "number" },
+        "gstAmount": { "type": "number" },
+        "depositAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "issuedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "bookingId", "paymentId", "referenceCode", "customerId", "ownerId", "propertyName", "baseAmount", "serviceFee", "gstAmount", "depositAmount", "totalAmount", "issuedAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Verified stay review submitted by a guest.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 8, "maxLength": 1200 },
+        "verifiedStay": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "propertyId", "bookingId", "userId", "authorName", "rating", "comment", "verifiedStay", "createdAt"]
+    },
+    "Favorite": {
+      "title": "Favorite",
+      "description": "Saved property reference for a customer.",
+      "type": "object",
+      "properties": {
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["propertyId", "userId", "createdAt"]
+    },
+    "SavedSearch": {
+      "title": "SavedSearch",
+      "description": "Saved Visakhapatnam search preset for a customer.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "area": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 80 },
+        "maxBudget": { "type": "number" },
+        "guests": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "label", "area", "category", "maxBudget", "guests", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User notification entry for bookings, payments, messages, and account security.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["booking", "owner", "payment", "security", "support"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "actorId", "type", "title", "body", "read", "createdAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Customer-owner chat message tied to a property or booking thread.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "threadId": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "senderRole": { "type": "string", "enum": ["customer", "owner"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "threadId", "propertyId", "customerId", "ownerId", "senderId", "senderName", "senderRole", "text", "createdAt"]
+    },
+    "ConnectionTest": {
+      "title": "ConnectionTest",
+      "description": "Lightweight connection probe document.",
+      "type": "object",
+      "properties": {
+        "ok": { "type": "boolean" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user account profiles indexed by Firebase Auth UID."
+    },
+    "/users/{userId}/favorites/{propertyId}": {
+      "schema": { "$ref": "#/entities/Favorite" },
+      "description": "User favorite properties subcollection."
+    },
+    "/users/{userId}/saved_searches/{searchId}": {
+      "schema": { "$ref": "#/entities/SavedSearch" },
+      "description": "User saved Visakhapatnam search alerts."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Verified administrator UID registry."
+    },
+    "/properties/{propertyId}": {
+      "schema": { "$ref": "#/entities/Property" },
+      "description": "Visakhapatnam properties catalog."
+    },
+    "/properties/{propertyId}/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Room inventory units belonging to a property."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Booking records shared between customer and property owner."
+    },
+    "/inventory_holds/{holdId}": {
+      "schema": { "$ref": "#/entities/InventoryHold" },
+      "description": "Active and historical room inventory holds."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Verified booking payments."
+    },
+    "/booking_receipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/BookingReceipt" },
+      "description": "Issued booking payment receipts."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Verified guest reviews on published properties."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User notifications."
+    },
+    "/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Customer-owner direct messages."
+    },
+    "/test/{docId}": {
+      "schema": { "$ref": "#/entities/ConnectionTest" },
+      "description": "Connection health verification probe document."
+    }
+  }
+}

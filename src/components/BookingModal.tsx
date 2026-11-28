@@ -15,6 +15,11 @@ import type {
   UserProfile,
 } from '../types/stayfinder';
 import { apiRequest, formatINR } from '../lib/api';
+import {
+  createBookingInFirestore,
+  isFirebaseSessionActive,
+  payBookingInFirestore,
+} from '../lib/firestoreDb';
 
 interface BookingModalProps {
   open: boolean;
@@ -102,22 +107,38 @@ export function BookingModal({
     setError(null);
     setSubmitting(true);
     try {
-      const res = await apiRequest<{ booking: BookingRecord }>('/api/bookings', {
-        method: 'POST',
-        body: JSON.stringify({
-          propertyId: property.id,
-          roomId: room.id,
-          checkIn,
-          checkOut,
-          guests,
-          stayUnits,
-          customerName: guestName,
-          customerPhone: guestPhone,
-          notes,
-        }),
-      });
-      setCreatedBooking(res.booking);
-      onBookingCompleted(res.booking);
+      const booking = isFirebaseSessionActive()
+        ? await createBookingInFirestore({
+            uid: user.id,
+            userEmail: user.email,
+            property,
+            room,
+            checkIn,
+            checkOut,
+            guests,
+            stayUnits,
+            customerName: guestName,
+            customerPhone: guestPhone,
+            notes,
+          })
+        : (
+            await apiRequest<{ booking: BookingRecord }>('/api/bookings', {
+              method: 'POST',
+              body: JSON.stringify({
+                propertyId: property.id,
+                roomId: room.id,
+                checkIn,
+                checkOut,
+                guests,
+                stayUnits,
+                customerName: guestName,
+                customerPhone: guestPhone,
+                notes,
+              }),
+            })
+          ).booking;
+      setCreatedBooking(booking);
+      onBookingCompleted(booking);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to submit booking.');
     } finally {
@@ -130,15 +151,20 @@ export function BookingModal({
     setError(null);
     setPaying(true);
     try {
-      const res = await apiRequest<{ booking: BookingRecord }>(
-        `/api/bookings/${createdBooking.id}/pay`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ paymentMethod }),
-        }
-      );
-      setCreatedBooking(res.booking);
-      onBookingCompleted(res.booking);
+      const booking =
+        isFirebaseSessionActive() && user
+          ? await payBookingInFirestore(user.id, createdBooking.id, paymentMethod)
+          : (
+              await apiRequest<{ booking: BookingRecord }>(
+                `/api/bookings/${createdBooking.id}/pay`,
+                {
+                  method: 'POST',
+                  body: JSON.stringify({ paymentMethod }),
+                }
+              )
+            ).booking;
+      setCreatedBooking(booking);
+      onBookingCompleted(booking);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Payment verification failed.');
     } finally {
