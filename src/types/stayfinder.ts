@@ -29,6 +29,7 @@ export type VizagArea = (typeof VIZAG_AREAS)[number];
 export type BookingMode = 'instant' | 'owner_approval';
 
 export type BookingStatus =
+  | 'pending'
   | 'requested'
   | 'awaiting_owner'
   | 'accepted'
@@ -36,9 +37,10 @@ export type BookingStatus =
   | 'confirmed'
   | 'rejected'
   | 'cancelled'
-  | 'completed';
+  | 'completed'
+  | 'expired';
 
-export type UserRole = 'customer' | 'owner';
+export type UserRole = 'customer' | 'owner' | 'admin';
 
 export interface UserProfile {
   id: string;
@@ -50,7 +52,16 @@ export interface UserProfile {
   authProvider: 'google' | 'email';
   avatarInitials: string;
   avatarUrl?: string;
-  accountStatus?: 'active' | 'suspended';
+  accountStatus?: 'active' | 'suspended' | 'deleted';
+  emailVerified?: boolean;
+  isAdmin?: boolean;
+  isSuperAdmin?: boolean;
+  mfaEnrolled?: boolean;
+  sessionMfaVerified?: boolean;
+  suspendedReason?: string | null;
+  onboardingCompletedAt?: string | null;
+  privacyAcceptedAt?: string | null;
+  termsAcceptedAt?: string | null;
   city: string;
   createdAt: string;
   updatedAt?: string;
@@ -59,13 +70,18 @@ export interface UserProfile {
 export interface RoomInventory {
   id: string;
   title: string;
+  description?: string;
+  roomType?: string;
   occupancyLabel: string;
   maxGuests: number;
   price: number;
+  originalPrice?: number;
+  discountPrice?: number | null;
   billingUnit: 'night' | 'month';
   availableUnits: number;
   totalUnits: number;
   highlights: string[];
+  images?: string[];
 }
 
 export interface PropertyReview {
@@ -90,10 +106,12 @@ export interface Property {
   address: string;
   coordinates: { lat: number; lng: number };
   category: AccommodationCategory;
+  propertyType?: string;
   status: 'published' | 'draft' | 'paused';
   verified: boolean;
   bookingMode: BookingMode;
   price: number;
+  originalPrice?: number;
   billingUnit: 'night' | 'month';
   securityDeposit: number;
   maxGuests: number;
@@ -106,6 +124,12 @@ export interface Property {
   rating: number;
   reviewCount: number;
   createdAt: string;
+}
+
+export interface BookingReceiptSummary {
+  receiptNumber: string;
+  generatedAt: string;
+  data: Record<string, unknown>;
 }
 
 export interface BookingRecord {
@@ -125,7 +149,9 @@ export interface BookingRecord {
   checkIn: string;
   checkOut: string;
   guests: number;
+  quantity?: number;
   stayUnits: number;
+  nights?: number;
   billingUnit: 'night' | 'month';
   baseAmount: number;
   serviceFee: number;
@@ -134,11 +160,15 @@ export interface BookingRecord {
   totalAmount: number;
   bookingMode: BookingMode;
   status: BookingStatus;
+  paymentStatus?: string;
+  approvalRequired?: boolean;
+  cancellationReason?: string | null;
   holdExpiresAt: string | null;
   paymentId: string | null;
   paymentMethod: string | null;
   paidAt: string | null;
   notes: string;
+  receipt?: BookingReceiptSummary | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -151,7 +181,16 @@ export interface SavedSearch {
   category: string;
   maxBudget: number;
   guests: number;
+  filters?: Record<string, unknown>;
   createdAt: string;
+  updatedAt?: string;
+}
+
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
 }
 
 export interface AppNotification {
@@ -202,5 +241,137 @@ export interface CoastalWeather {
   isDay: boolean;
   observedAt: string;
   source: string;
+}
+
+export type OwnerListingStatus = 'draft' | 'published' | 'unpublished' | 'suspended';
+export type OwnerVerificationStatus = 'pending' | 'verified' | 'rejected';
+export type OwnerBillingUnit = 'night' | 'month' | 'day' | 'hour';
+
+export interface OwnerImageRecord {
+  id: string;
+  imageUrl: string;
+  caption: string | null;
+  displayOrder: number;
+  isCover: boolean;
+  createdAt: string;
+}
+
+export interface OwnerRoomRecord {
+  id: string;
+  propertyId: string;
+  roomName: string;
+  description: string;
+  roomType: string;
+  capacity: number;
+  totalUnits: number;
+  pricePerNight: number;
+  discountPrice: number | null;
+  billingUnit: OwnerBillingUnit;
+  amenities: string[];
+  isAvailable: boolean;
+  images: OwnerImageRecord[];
+  activeBookingsCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OwnerPropertyRecord {
+  id: string;
+  ownerId: string;
+  categoryId: string | null;
+  categoryName: string;
+  title: string;
+  propertyName: string;
+  description: string;
+  propertyType: string;
+  address: string;
+  neighborhood: string;
+  city: string;
+  state: string;
+  country: string;
+  postalCode: string;
+  latitude: number | null;
+  longitude: number | null;
+  coverImageUrl: string | null;
+  amenities: string[];
+  rules: string[];
+  policies: string[];
+  securityDeposit: number;
+  bookingMode: BookingMode;
+  listingStatus: OwnerListingStatus;
+  verificationStatus: OwnerVerificationStatus;
+  rejectionReason?: string | null;
+  suspensionReason?: string | null;
+  moderationNotes?: string | null;
+  moderatedAt?: string | null;
+  averageRating: number;
+  reviewCount: number;
+  images: OwnerImageRecord[];
+  rooms: OwnerRoomRecord[];
+  totalUnits: number;
+  bookingsCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OwnerConversationSummary {
+  threadId: string;
+  propertyId: string;
+  propertyName: string;
+  bookingId: string | null;
+  bookingReference: string | null;
+  customerId: string;
+  customerName: string;
+  customerEmail: string;
+  lastMessageText: string;
+  lastMessageAt: string;
+  lastSenderId: string;
+  unreadCount: number;
+  messageCount: number;
+}
+
+export interface OwnerDashboardData {
+  metrics: {
+    totalProperties: number;
+    publishedProperties: number;
+    draftProperties: number;
+    pendingApprovalProperties: number;
+    pausedProperties: number;
+    rejectedProperties: number;
+    suspendedProperties: number;
+    totalRooms: number;
+    totalUnits: number;
+    totalBookings: number;
+    pendingBookingRequests: number;
+    confirmedBookings: number;
+    cancelledBookings: number;
+    completedBookings: number;
+    upcomingCheckIns: number;
+    upcomingCheckOuts: number;
+    occupancyRate30d: number | null;
+    bookedUnitNights30d: number;
+    capacityUnitNights30d: number;
+    totalPaidRevenue: number;
+    pendingPaymentAmount: number;
+    monthlyRevenue: Array<{ month: string; revenue: number; bookings: number }>;
+  };
+  recentBookings: BookingRecord[];
+  recentNotifications: AppNotification[];
+  recentMessages: OwnerConversationSummary[];
+}
+
+export interface PropertyCategoryOption {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  icon: string | null;
+}
+
+export interface NeighborhoodOption {
+  id: string;
+  name: string;
+  city: string;
+  state: string;
 }
 

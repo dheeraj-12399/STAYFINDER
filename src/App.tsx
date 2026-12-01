@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import {
   ArrowRight,
+  Building2,
   ChevronDown,
   MapPin,
   Play,
@@ -14,6 +15,7 @@ import {
   type AppNotification,
   type BookingRecord,
   type MessageItem,
+  type PaginationMeta,
   type PlatformStats,
   type Property,
   type RoomInventory,
@@ -22,26 +24,16 @@ import {
   type UserRole,
   type VizagArea,
 } from './types/stayfinder';
-import { ApiError, apiRequest, setAuthToken } from './lib/api';
-import { auth, testFirestoreConnection } from './lib/firebase';
 import {
-  cancelBookingInFirestore,
-  computeStatsFromFirestore,
-  createSavedSearchInFirestore,
-  deleteSavedSearchInFirestore,
-  fetchPublishedPropertiesFromFirestore,
-  fetchUserPrivateDataFromFirestore,
-  filterAndSortProperties,
-  isFirebaseSessionActive,
+  ApiError,
+  apiRequest,
   isInteractiveAuthInFlight,
-  markNotificationsReadInFirestore,
-  migrateCatalogToFirestoreIfEmpty,
-  payBookingInFirestore,
-  sendMessageInFirestore,
-  syncFirebaseUserToFirestore,
-  toggleFavoriteInFirestore,
-  updateFirestoreUserProfile,
-} from './lib/firestoreDb';
+  setAuthToken,
+  setUnauthorizedHandler,
+} from './lib/api';
+import { auth } from './lib/firebase';
+import { initGlobalErrorMonitoring } from './lib/monitoring';
+import { trackAnalyticsEvent } from './lib/analytics';
 import { SplashReveal } from './components/SplashReveal';
 import { FloatingDecor } from './components/FloatingDecor';
 import { Navbar, type ActiveTab } from './components/Navbar';
@@ -55,10 +47,17 @@ import { ExploreView } from './components/ExploreView';
 import { DiscoverVizagView } from './components/DiscoverVizagView';
 import { AccountAndBookingsView } from './components/AccountAndBookingsView';
 import { OwnerPortalView } from './components/OwnerPortalView';
+import { AdminDashboard } from './components/AdminDashboard';
 import { AuthModal } from './components/AuthModal';
 import { TourModal } from './components/TourModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { VizagWeatherWidget } from './components/VizagWeatherWidget';
+import { EmptyState } from './components/ui/EmptyState';
+import { NotFoundView } from './components/StatusPages';
+import { LegalPagesView } from './components/LegalPagesView';
+import { CookieConsentBanner } from './components/CookieConsentBanner';
+import { OnboardingModal } from './components/OnboardingModal';
+import { fetchPublicPlatformConfig, type PublicPlatformConfig } from './lib/adminApi';
 
 const DEFAULT_FILTERS: SearchFilters = {
   area: 'Visakhapatnam',
@@ -66,29 +65,136 @@ const DEFAULT_FILTERS: SearchFilters = {
   checkIn: '',
   checkOut: '',
   guests: 1,
+  quantity: 1,
+  minPrice: 0,
   maxBudget: 40000,
+  minRating: 0,
+  amenities: [],
   query: '',
 };
 
+interface ParsedRoute {
+  tab: ActiveTab;
+  propertyId: string | null;
+}
+
+function parseLocationToRoute(pathname: string, hash: string): ParsedRoute {
+  const cleanPath = (pathname || '/').replace(/\/+$/, '') || '/';
+  if (cleanPath === '/admin' || hash === '#admin') {
+    return { tab: 'admin', propertyId: null };
+  }
+  if (cleanPath === '/') return { tab: 'home', propertyId: null };
+  if (cleanPath === '/explore') return { tab: 'explore', propertyId: null };
+  if (cleanPath === '/discover') return { tab: 'discover', propertyId: null };
+  if (cleanPath === '/saved') return { tab: 'saved', propertyId: null };
+  if (cleanPath === '/bookings') return { tab: 'bookings', propertyId: null };
+  if (cleanPath === '/profile') return { tab: 'profile', propertyId: null };
+  if (cleanPath === '/owner') return { tab: 'owner', propertyId: null };
+  if (cleanPath === '/privacy') return { tab: 'privacy', propertyId: null };
+  if (cleanPath === '/terms') return { tab: 'terms', propertyId: null };
+  const propMatch = cleanPath.match(/^\/property\/([^/]+)$/);
+  if (propMatch && propMatch[1]) {
+    return { tab: 'property', propertyId: decodeURIComponent(propMatch[1]) };
+  }
+  return { tab: 'not_found', propertyId: null };
+}
+
+function routeToPath(tab: ActiveTab, propertyId?: string | null): string {
+  switch (tab) {
+    case 'home':
+      return '/';
+    case 'explore':
+      return '/explore';
+    case 'discover':
+      return '/discover';
+    case 'saved':
+      return '/saved';
+    case 'bookings':
+      return '/bookings';
+    case 'profile':
+      return '/profile';
+    case 'owner':
+      return '/owner';
+    case 'admin':
+      return '/admin';
+    case 'privacy':
+      return '/privacy';
+    case 'terms':
+      return '/terms';
+    case 'property':
+      return propertyId ? `/property/${encodeURIComponent(propertyId)}` : '/explore';
+    case 'not_found':
+    default:
+      return '/not-found';
+  }
+}
+
+function parseAuthActionFromSearch(search: string): {
+  mode: 'resetPassword' | 'verifyEmail';
+  oobCode: string;
+} | null {
+  try {
+    const params = new URLSearchParams(search);
+    const mode = params.get('mode');
+    const oobCode = params.get('oobCode');
+    if ((mode === 'resetPassword' || mode === 'verifyEmail') && oobCode) {
+      return { mode, oobCode };
+    }
+  } catch {
+    // ignore malformed query strings
+  }
+  return null;
+}
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('home');
+  const initialRoute =
+    typeof window !== 'undefined'
+      ? parseLocationToRoute(window.location.pathname, window.location.hash)
+      : { tab: 'home' as ActiveTab, propertyId: null };
+  const initialAuthAction =
+    typeof window !== 'undefined' ? parseAuthActionFromSearch(window.location.search) : null;
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialRoute.tab);
+  const [deepLinkPropertyId, setDeepLinkPropertyId] = useState<string | null>(
+    initialRoute.propertyId
+  );
+  const [deepLinkLoading, setDeepLinkLoading] = useState(false);
+  const [deepLinkNotFound, setDeepLinkNotFound] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
 
   // Auth & User State
   const [user, setUser] = useState<UserProfile | null>(null);
   const currentUserRef = useRef<UserProfile | null>(null);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(() => Boolean(initialAuthAction));
   const [authDefaultRole, setAuthDefaultRole] = useState<UserRole>('customer');
+  const [authActionMode, setAuthActionMode] = useState<'resetPassword' | 'verifyEmail' | null>(
+    initialAuthAction?.mode || null
+  );
+  const [authActionCode, setAuthActionCode] = useState<string | null>(
+    initialAuthAction?.oobCode || null
+  );
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
 
   useEffect(() => {
     currentUserRef.current = user;
   }, [user]);
 
-  // Data State
+  // Data State (Supabase PostgreSQL via /api/*)
   const [stats, setStats] = useState<PlatformStats | null>(null);
-  const [allPublishedProperties, setAllPublishedProperties] = useState<Property[]>([]);
+  const [publicConfig, setPublicConfig] = useState<PublicPlatformConfig | null>(null);
+  const [supabaseCategories, setSupabaseCategories] = useState<string[]>([]);
+  const [supabaseNeighborhoods, setSupabaseNeighborhoods] = useState<string[]>([]);
   const [featuredProperties, setFeaturedProperties] = useState<Property[]>([]);
+  const [publicLoading, setPublicLoading] = useState(true);
+  const [publicError, setPublicError] = useState<string | null>(null);
   const [exploreProperties, setExploreProperties] = useState<Property[]>([]);
+  const [explorePagination, setExplorePagination] = useState<PaginationMeta>({
+    page: 1,
+    limit: 12,
+    total: 0,
+    totalPages: 1,
+  });
+  const [explorePage, setExplorePage] = useState(1);
   const [exploreLoading, setExploreLoading] = useState(false);
   const [exploreError, setExploreError] = useState<string | null>(null);
 
@@ -116,6 +222,15 @@ export default function App() {
     checkOut: string;
     guests: number;
     stayUnits: number;
+    quantity: number;
+    quote: {
+      baseAmount: number;
+      serviceFee: number;
+      gstAmount: number;
+      depositAmount: number;
+      totalAmount: number;
+      durationUnits: number;
+    } | null;
   } | null>(null);
 
   // Tour Modal & Toast
@@ -149,186 +264,219 @@ export default function App() {
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
 
-  // Load initial stats and featured properties (Firestore primary, Express read-only fallback)
-  const loadPublicData = useCallback(async () => {
-    try {
-      const fsCatalog = await fetchPublishedPropertiesFromFirestore();
-      if (fsCatalog.fromFirestore) {
-        const fsStats = await computeStatsFromFirestore(fsCatalog.properties);
-        setAllPublishedProperties(fsCatalog.properties);
-        setStats(fsStats);
-        setFeaturedProperties(filterAndSortProperties(fsCatalog.properties, { sort: 'rating' }));
-        return;
+  // Global client error monitoring + 401 session-expiry cleanup
+  useEffect(() => {
+    const cleanupMonitoring = initGlobalErrorMonitoring();
+    setUnauthorizedHandler(() => {
+      if (currentUserRef.current) {
+        currentUserRef.current = null;
+        void signOut(auth).catch(() => {});
+        void fetch('/api/auth/logout', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'X-Requested-With': 'StayFinder' },
+        }).catch(() => {});
+        setAuthToken(null);
+        setUser(null);
+        setOnboardingOpen(false);
+        setBookingContext(null);
+        showToast('Your session expired. Please sign in again.');
       }
-    } catch (err) {
-      console.warn('Firestore public read fallback:', err);
-    }
+    });
+    return () => {
+      cleanupMonitoring();
+      setUnauthorizedHandler(null);
+    };
+  }, [showToast]);
 
+  // Sync browser back/forward and hash transitions across all routes
+  useEffect(() => {
+    const syncRouteFromLocation = () => {
+      const parsed = parseLocationToRoute(window.location.pathname, window.location.hash);
+      setActiveTab(parsed.tab);
+      setDeepLinkPropertyId(parsed.propertyId);
+      if (parsed.tab !== 'property') {
+        setDeepLinkNotFound(false);
+      }
+    };
+    window.addEventListener('hashchange', syncRouteFromLocation);
+    window.addEventListener('popstate', syncRouteFromLocation);
+    return () => {
+      window.removeEventListener('hashchange', syncRouteFromLocation);
+      window.removeEventListener('popstate', syncRouteFromLocation);
+    };
+  }, []);
+
+  // Track consent-gated page views
+  useEffect(() => {
+    trackAnalyticsEvent({
+      eventName: 'page_view',
+      metadata: { tab: activeTab },
+    });
+  }, [activeTab]);
+
+  // Load initial stats, categories, neighborhoods, and featured properties from Supabase
+  const loadPublicData = useCallback(async () => {
+    setPublicLoading(true);
+    setPublicError(null);
     try {
-      const [statsRes, propsRes] = await Promise.all([
+      const [statsRes, propsRes, catsRes, hoodsRes, cfgRes] = await Promise.all([
         apiRequest<PlatformStats>('/api/stats'),
-        apiRequest<{ properties: Property[] }>('/api/properties?sort=rating'),
+        apiRequest<{ properties: Property[] }>('/api/properties?sort=rating&limit=6'),
+        apiRequest<{ categories: Array<{ name: string }> }>('/api/categories').catch(() => ({
+          categories: [],
+        })),
+        apiRequest<{ neighborhoods: Array<{ name: string }> }>('/api/neighborhoods').catch(() => ({
+          neighborhoods: [],
+        })),
+        fetchPublicPlatformConfig().catch(() => null),
       ]);
-      setAllPublishedProperties(propsRes.properties);
       setStats(statsRes);
       setFeaturedProperties(propsRes.properties);
+      setSupabaseCategories(catsRes.categories.map((c) => c.name));
+      setSupabaseNeighborhoods(hoodsRes.neighborhoods.map((n) => n.name));
+      if (cfgRes) {
+        setPublicConfig(cfgRes);
+      }
     } catch (err) {
-      console.error('Error loading public data:', err);
+      setPublicError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to reach StayFinder Supabase marketplace.'
+      );
+    } finally {
+      setPublicLoading(false);
     }
   }, []);
 
-  const loadUserPrivateData = useCallback(
-    async (signedInUser: UserProfile | null) => {
-      if (!signedInUser) {
-        setFavoriteIds([]);
-        setFavoriteProperties([]);
-        setSavedSearches([]);
-        setBookings([]);
-        setNotifications([]);
-        setMessages([]);
+  const loadUserPrivateData = useCallback(async (signedInUser: UserProfile | null) => {
+    if (!signedInUser) {
+      setFavoriteIds([]);
+      setFavoriteProperties([]);
+      setSavedSearches([]);
+      setBookings([]);
+      setNotifications([]);
+      setMessages([]);
+      return;
+    }
+
+    try {
+      const [favRes, bkgRes, notifRes, msgRes] = await Promise.all([
+        apiRequest<{
+          favoriteIds: string[];
+          properties: Property[];
+          savedSearches: SavedSearch[];
+        }>('/api/favorites'),
+        apiRequest<{ bookings: BookingRecord[] }>('/api/bookings'),
+        apiRequest<{ notifications: AppNotification[] }>('/api/notifications'),
+        apiRequest<{ messages: MessageItem[] }>('/api/messages'),
+      ]);
+      setFavoriteIds(favRes.favoriteIds);
+      setFavoriteProperties(favRes.properties);
+      setSavedSearches(favRes.savedSearches);
+      setBookings(bkgRes.bookings);
+      setNotifications(notifRes.notifications);
+      setMessages(msgRes.messages);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setAuthToken(null);
+        setUser(null);
         return;
       }
-      if (isFirebaseSessionActive()) {
-        try {
-          const fsPrivate = await fetchUserPrivateDataFromFirestore(
-            signedInUser.id,
-            allPublishedProperties
-          );
-          setFavoriteIds(fsPrivate.favoriteIds);
-          setFavoriteProperties(fsPrivate.favoriteProperties);
-          setSavedSearches(fsPrivate.savedSearches);
-          setBookings(fsPrivate.bookings);
-          setNotifications(fsPrivate.notifications);
-          setMessages(fsPrivate.messages);
-        } catch (err) {
-          console.error('Error loading Firestore user data:', err);
-        }
-        return;
-      }
+      console.error('Error loading user data from Supabase:', err);
+    }
+  }, []);
 
-      try {
-        const [favRes, bkgRes, notifRes, msgRes] = await Promise.all([
-          apiRequest<{
-            favoriteIds: string[];
-            properties: Property[];
-            savedSearches: SavedSearch[];
-          }>('/api/favorites'),
-          apiRequest<{ bookings: BookingRecord[] }>('/api/bookings'),
-          apiRequest<{ notifications: AppNotification[] }>('/api/notifications'),
-          apiRequest<{ messages: MessageItem[] }>('/api/messages'),
-        ]);
-        setFavoriteIds(favRes.favoriteIds);
-        setFavoriteProperties(favRes.properties);
-        setSavedSearches(favRes.savedSearches);
-        setBookings(bkgRes.bookings);
-        setNotifications(notifRes.notifications);
-        setMessages(msgRes.messages);
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
-          setAuthToken(null);
-          setUser(null);
-          return;
-        }
-        console.error('Error loading user data:', err);
-      }
-    },
-    [allPublishedProperties]
-  );
-
-  // Startup Firestore connectivity probe + Firebase Auth + session hydration
+  // Firebase Auth listener + Supabase user session hydration
   useEffect(() => {
-    void testFirestoreConnection();
-
-    apiRequest<{ user: UserProfile | null }>('/api/auth/me')
-      .then((res) => {
-        if (res.user && !auth.currentUser) {
-          setUser(res.user);
-        }
-      })
-      .catch(() => {});
-
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       if (!fbUser) {
-        if (currentUserRef.current?.authProvider === 'google') {
-          setUser(null);
-        }
+        setAuthToken(null);
+        setUser(null);
         return;
       }
-      if (!fbUser.emailVerified) return;
       if (isInteractiveAuthInFlight() || currentUserRef.current?.firebaseUid === fbUser.uid) {
         return;
       }
 
       try {
         const idToken = await fbUser.getIdToken();
-        const res = await apiRequest<{ user: UserProfile; token?: string }>('/api/auth/google', {
+        setAuthToken(idToken);
+        const res = await apiRequest<{ user: UserProfile }>('/api/auth/session', {
           method: 'POST',
-          body: JSON.stringify({ idToken }),
+          headers: { Authorization: `Bearer ${idToken}` },
+          body: JSON.stringify({}),
         });
-        if (res.token) setAuthToken(res.token);
-        const synced = await syncFirebaseUserToFirestore(res.user);
-        setUser(synced);
-        const migrated = await migrateCatalogToFirestoreIfEmpty();
-        if (migrated.imported > 0) {
-          await loadPublicData();
-        }
+        setUser(res.user);
       } catch (err) {
+        if (err instanceof ApiError && err.status === 403) {
+          currentUserRef.current = null;
+          void signOut(auth).catch(() => {});
+          void fetch('/api/auth/logout', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'X-Requested-With': 'StayFinder' },
+          }).catch(() => {});
+          setAuthToken(null);
+          setUser(null);
+          showToast(err.message);
+          return;
+        }
         console.error('Firebase auth hydration error:', err);
       }
     });
 
     return () => unsubscribe();
+  }, [showToast]);
+
+  useEffect(() => {
+    void loadPublicData();
   }, [loadPublicData]);
 
   useEffect(() => {
-    loadPublicData();
-  }, [loadPublicData]);
-
-  useEffect(() => {
-    loadUserPrivateData(user);
+    void loadUserPrivateData(user);
   }, [user, loadUserPrivateData]);
 
-  // Query Firestore (or fallback API) whenever Explore filters change
+  // Query Supabase /api/properties whenever Explore filters, sort, mode, or page change
   const fetchExploreProperties = useCallback(
-    async (f: SearchFilters, sort: string, mode: string) => {
+    async (f: SearchFilters, sort: string, mode: string, pageNum: number) => {
       setExploreLoading(true);
       setExploreError(null);
       try {
-        try {
-          const fsCatalog = await fetchPublishedPropertiesFromFirestore();
-          if (fsCatalog.fromFirestore) {
-            const filtered = filterAndSortProperties(fsCatalog.properties, {
-              area: f.area,
-              category: f.category,
-              q: f.query,
-              guests: f.guests,
-              maxBudget: f.maxBudget,
-              bookingMode: mode,
-              sort,
-            });
-            setExploreProperties(filtered);
-            return;
-          }
-        } catch (fsErr) {
-          console.warn('Explore Firestore query fallback:', fsErr);
-        }
-
         const params = new URLSearchParams();
-        if (f.area && f.area !== 'Visakhapatnam') params.set('area', f.area);
+        if (f.area && f.area !== 'Visakhapatnam') params.set('neighborhood', f.area);
         if (f.category && f.category !== 'All Types') params.set('category', f.category);
         if (f.query.trim()) params.set('q', f.query.trim());
+        if (f.checkIn && f.checkOut) {
+          params.set('checkIn', f.checkIn);
+          params.set('checkOut', f.checkOut);
+        }
         if (f.guests > 1) params.set('guests', String(f.guests));
-        if (f.maxBudget < 40000) params.set('maxBudget', String(f.maxBudget));
+        if (f.quantity && f.quantity > 1) params.set('quantity', String(f.quantity));
+        if (f.minPrice && f.minPrice > 0) params.set('minPrice', String(f.minPrice));
+        if (f.maxBudget < 40000) params.set('maxPrice', String(f.maxBudget));
+        if (f.minRating && f.minRating > 0) params.set('minRating', String(f.minRating));
+        if (f.amenities && f.amenities.length > 0) {
+          params.set('amenities', f.amenities.join(','));
+        }
         if (mode !== 'all') params.set('bookingMode', mode);
         if (sort !== 'recommended') params.set('sort', sort);
+        params.set('page', String(pageNum));
+        params.set('limit', '12');
 
-        const res = await apiRequest<{ properties: Property[] }>(
-          `/api/properties?${params.toString()}`
-        );
+        const res = await apiRequest<{
+          properties: Property[];
+          pagination?: PaginationMeta;
+        }>(`/api/properties?${params.toString()}`);
         setExploreProperties(res.properties);
+        if (res.pagination) {
+          setExplorePagination(res.pagination);
+        }
       } catch (err) {
         setExploreError(
-          err instanceof Error ? err.message : 'Unable to fetch Visakhapatnam stays.'
+          err instanceof Error
+            ? err.message
+            : 'Unable to fetch Visakhapatnam stays from Supabase.'
         );
       } finally {
         setExploreLoading(false);
@@ -338,25 +486,121 @@ export default function App() {
   );
 
   useEffect(() => {
-    fetchExploreProperties(filters, sortBy, bookingModeFilter);
-  }, [filters, sortBy, bookingModeFilter, fetchExploreProperties]);
+    void fetchExploreProperties(filters, sortBy, bookingModeFilter, explorePage);
+  }, [filters, sortBy, bookingModeFilter, explorePage, fetchExploreProperties]);
+
+  // Deep-linked /property/:id loader
+  useEffect(() => {
+    if (activeTab !== 'property' || !deepLinkPropertyId) return;
+    if (selectedProperty?.id === deepLinkPropertyId) {
+      setDeepLinkNotFound(false);
+      return;
+    }
+
+    let cancelled = false;
+    setDeepLinkLoading(true);
+    setDeepLinkNotFound(false);
+    apiRequest<{ property: Property }>(`/api/properties/${encodeURIComponent(deepLinkPropertyId)}`)
+      .then((res) => {
+        if (!cancelled) {
+          setSelectedProperty(res.property);
+          setDeepLinkNotFound(false);
+          trackAnalyticsEvent({
+            eventName: 'property_view',
+            area: res.property.area,
+            category: res.property.category,
+            propertyId: res.property.id,
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSelectedProperty(null);
+          setDeepLinkNotFound(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setDeepLinkLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, deepLinkPropertyId, selectedProperty?.id]);
+
+  // Auto-open role-adapted onboarding once for new users who have not completed it
+  useEffect(() => {
+    if (!user || user.role === 'admin' || user.onboardingCompletedAt) return;
+    if (authActionMode) return;
+    try {
+      const skipped = window.localStorage.getItem(`stayfinder_onboarding_skip_${user.id}`);
+      if (!skipped) {
+        setOnboardingOpen(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [user, authActionMode]);
 
   // Handlers
-  const handleNavigate = (tab: ActiveTab) => {
+  const handleNavigate = useCallback((tab: ActiveTab, propertyId?: string | null) => {
     setActiveTab(tab);
+    if (tab === 'property') {
+      setDeepLinkPropertyId(propertyId || null);
+      setDeepLinkNotFound(false);
+    } else {
+      setDeepLinkPropertyId(null);
+      setDeepLinkNotFound(false);
+    }
+    const nextPath = routeToPath(tab, propertyId);
+    if (typeof window !== 'undefined' && window.location.pathname !== nextPath) {
+      window.history.pushState(null, '', nextPath);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
 
   const handleOpenAuth = (role: UserRole = 'customer') => {
     setAuthDefaultRole(role);
     setAuthModalOpen(true);
   };
 
+  const handleCompleteOnboarding = useCallback(async () => {
+    setOnboardingOpen(false);
+    const activeUser = currentUserRef.current;
+    if (!activeUser) return;
+    try {
+      window.localStorage.setItem(`stayfinder_onboarding_skip_${activeUser.id}`, '1');
+    } catch {
+      // ignore storage quota errors
+    }
+    trackAnalyticsEvent({
+      eventName: 'onboarding_completed',
+      metadata: { role: activeUser.role },
+    });
+    if (!activeUser.onboardingCompletedAt) {
+      try {
+        const res = await apiRequest<{ onboardingCompletedAt: string }>(
+          '/api/account/onboarding-complete',
+          { method: 'POST' }
+        );
+        setUser((prev) =>
+          prev && prev.id === activeUser.id
+            ? { ...prev, onboardingCompletedAt: res.onboardingCompletedAt }
+            : prev
+        );
+      } catch {
+        // non-blocking persistence fallback
+      }
+    }
+  }, []);
+
   const canAccessOwnerPortal = useCallback(
     (u: UserProfile | null) =>
       Boolean(
         u &&
-          (u.role === 'owner' || u.email.toLowerCase() === 'dheerajchukka886@gmail.com')
+          u.role === 'owner' &&
+          u.accountStatus !== 'suspended' &&
+          u.accountStatus !== 'deleted'
       ),
     []
   );
@@ -367,22 +611,16 @@ export default function App() {
       return;
     }
     try {
-      if (isFirebaseSessionActive()) {
-        const res = await toggleFavoriteInFirestore(user.id, propertyId);
-        showToast(res.saved ? 'Saved to your Visakhapatnam shortlist.' : 'Removed from saved.');
-        await loadUserPrivateData(user);
-      } else {
-        const res = await apiRequest<{ favoriteIds: string[]; saved: boolean }>(
-          '/api/favorites/toggle',
-          {
-            method: 'POST',
-            body: JSON.stringify({ propertyId }),
-          }
-        );
-        setFavoriteIds(res.favoriteIds);
-        showToast(res.saved ? 'Saved to your Visakhapatnam shortlist.' : 'Removed from saved.');
-        await loadUserPrivateData(user);
-      }
+      const res = await apiRequest<{ favoriteIds: string[]; saved: boolean }>(
+        '/api/favorites/toggle',
+        {
+          method: 'POST',
+          body: JSON.stringify({ propertyId }),
+        }
+      );
+      setFavoriteIds(res.favoriteIds);
+      showToast(res.saved ? 'Saved to your Visakhapatnam shortlist.' : 'Removed from saved.');
+      await loadUserPrivateData(user);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to update saved stays.');
     }
@@ -404,22 +642,35 @@ export default function App() {
 
   const handleOpenProperty = (prop: Property) => {
     setSelectedProperty(prop);
-    setActiveTab('property');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    trackAnalyticsEvent({
+      eventName: 'property_view',
+      area: prop.area,
+      category: prop.category,
+      propertyId: prop.id,
+    });
+    handleNavigate('property', prop.id);
   };
 
   const handleSelectCategory = (cat: string) => {
-    const next = { ...filters, category: cat };
-    setFilters(next);
-    setActiveTab('explore');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setFilters({ ...filters, category: cat });
+    setExplorePage(1);
+    trackAnalyticsEvent({
+      eventName: 'search',
+      area: filters.area,
+      category: cat,
+    });
+    handleNavigate('explore');
   };
 
   const handleSelectArea = (area: string) => {
-    const next = { ...filters, area };
-    setFilters(next);
-    setActiveTab('explore');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setFilters({ ...filters, area });
+    setExplorePage(1);
+    trackAnalyticsEvent({
+      eventName: 'search',
+      area,
+      category: filters.category,
+    });
+    handleNavigate('explore');
   };
 
   const handleSaveSearch = async () => {
@@ -428,24 +679,25 @@ export default function App() {
       return;
     }
     try {
-      if (isFirebaseSessionActive()) {
-        await createSavedSearchInFirestore(user.id, {
+      await apiRequest('/api/saved-searches', {
+        method: 'POST',
+        body: JSON.stringify({
+          searchName: `${filters.area} · ${filters.category}`,
           area: filters.area,
           category: filters.category,
           maxBudget: filters.maxBudget,
+          minPrice: filters.minPrice,
+          minRating: filters.minRating,
           guests: filters.guests,
-        });
-      } else {
-        await apiRequest('/api/saved-searches', {
-          method: 'POST',
-          body: JSON.stringify({
-            area: filters.area,
-            category: filters.category,
-            maxBudget: filters.maxBudget,
-            guests: filters.guests,
-          }),
-        });
-      }
+          quantity: filters.quantity,
+          checkIn: filters.checkIn,
+          checkOut: filters.checkOut,
+          query: filters.query,
+          amenities: filters.amenities,
+          bookingMode: bookingModeFilter,
+          sort: sortBy,
+        }),
+      });
       showToast('Search alert saved to your Saved tab.');
       await loadUserPrivateData(user);
     } catch (err) {
@@ -454,11 +706,25 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    currentUserRef.current = null;
     await signOut(auth).catch(() => {});
     await apiRequest('/api/auth/logout', { method: 'POST' }).catch(() => {});
     setAuthToken(null);
     setUser(null);
-    if (activeTab === 'owner') setActiveTab('home');
+    setFavoriteIds([]);
+    setFavoriteProperties([]);
+    setSavedSearches([]);
+    setBookings([]);
+    setNotifications([]);
+    setMessages([]);
+    setOnboardingOpen(false);
+    setBookingContext(null);
+    if (activeTab === 'owner' || activeTab === 'admin') {
+      handleNavigate('home');
+      if (window.location.hash === '#admin') {
+        window.history.replaceState(null, '', '/');
+      }
+    }
     showToast('Signed out securely.');
   };
 
@@ -534,12 +800,9 @@ export default function App() {
           }
         }}
         onOpenAuth={handleOpenAuth}
+        onOpenOnboarding={() => setOnboardingOpen(true)}
         onMarkNotificationsRead={async () => {
-          if (isFirebaseSessionActive()) {
-            await markNotificationsReadInFirestore(notifications);
-          } else {
-            await apiRequest('/api/notifications/read', { method: 'POST' });
-          }
+          await apiRequest('/api/notifications/read', { method: 'POST' });
           await loadUserPrivateData(user);
         }}
         onLogout={handleLogout}
@@ -547,6 +810,15 @@ export default function App() {
 
       {/* MAIN CONTENT SWITCHER */}
       <main className="relative z-10">
+        {publicConfig?.maintenanceMode?.enabled && (
+          <div className="mx-auto max-w-[1340px] px-4 sm:px-6 lg:px-8 pt-2">
+            <div className="rounded-2xl border border-amber-400/45 bg-amber-500/15 px-4 py-2.5 text-xs text-amber-100">
+              <strong className="font-semibold">Notice:</strong>{' '}
+              {publicConfig.maintenanceMode.message ||
+                'Scheduled StayFinder platform maintenance is active.'}
+            </div>
+          </div>
+        )}
         {activeTab === 'home' && (
           <>
             {/* HERO SECTION — PIXEL-MATCHED TO REFERENCE */}
@@ -674,6 +946,12 @@ export default function App() {
                   onChange={setFilters}
                   onSubmit={(next) => {
                     setFilters(next);
+                    setExplorePage(1);
+                    trackAnalyticsEvent({
+                      eventName: 'search',
+                      area: next.area,
+                      category: next.category,
+                    });
                     handleNavigate('explore');
                   }}
                   mobileSheetOpen={mobileSearchOpen}
@@ -753,10 +1031,29 @@ export default function App() {
                 </button>
               </div>
 
-              {featuredProperties.length === 0 ? (
+              {publicLoading ? (
                 <div className="sf-glass rounded-3xl p-10 text-center text-sm text-[#B9C9E5]">
-                  Loading verified Visakhapatnam stays...
+                  Loading verified Visakhapatnam stays from Supabase...
                 </div>
+              ) : publicError ? (
+                <div className="sf-glass rounded-3xl p-10 text-center space-y-3">
+                  <p className="text-sm text-rose-300">{publicError}</p>
+                  <button
+                    type="button"
+                    onClick={() => void loadPublicData()}
+                    className="sf-cta-gradient rounded-full px-5 py-2 text-xs font-semibold text-white"
+                  >
+                    Retry Supabase Connection
+                  </button>
+                </div>
+              ) : featuredProperties.length === 0 ? (
+                <EmptyState
+                  icon={<Building2 className="h-6 w-6" />}
+                  title="No verified published stays available yet"
+                  description="Verified property listings published in Supabase will appear here automatically."
+                  actionLabel="Explore All Stays"
+                  onAction={() => handleNavigate('explore')}
+                />
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                   {featuredProperties.slice(0, 6).map((prop) => (
@@ -784,14 +1081,29 @@ export default function App() {
             sortBy={sortBy}
             bookingModeFilter={bookingModeFilter}
             favoriteIds={favoriteIds}
-            onChangeFilters={setFilters}
-            onChangeSort={setSortBy}
-            onChangeBookingMode={setBookingModeFilter}
+            categories={supabaseCategories}
+            neighborhoods={supabaseNeighborhoods}
+            pagination={explorePagination}
+            onChangePage={setExplorePage}
+            onChangeFilters={(next) => {
+              setFilters(next);
+              setExplorePage(1);
+            }}
+            onChangeSort={(s) => {
+              setSortBy(s);
+              setExplorePage(1);
+            }}
+            onChangeBookingMode={(m) => {
+              setBookingModeFilter(m);
+              setExplorePage(1);
+            }}
             onToggleFavorite={handleToggleFavorite}
             onOpenDetails={handleOpenProperty}
             onShare={handleShareProperty}
             onSaveSearch={handleSaveSearch}
-            onRetry={() => fetchExploreProperties(filters, sortBy, bookingModeFilter)}
+            onRetry={() =>
+              void fetchExploreProperties(filters, sortBy, bookingModeFilter, explorePage)
+            }
           />
         )}
 
@@ -799,6 +1111,21 @@ export default function App() {
           <DiscoverVizagView
             stats={stats}
             onSelectArea={(area: VizagArea) => handleSelectArea(area)}
+          />
+        )}
+
+        {activeTab === 'property' && deepLinkLoading && !selectedProperty && (
+          <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8 pt-6 pb-24">
+            <div className="sf-glass rounded-3xl h-[380px] animate-pulse bg-white/5" />
+          </div>
+        )}
+
+        {activeTab === 'property' && deepLinkNotFound && !selectedProperty && (
+          <NotFoundView
+            title="Stay Listing Not Found"
+            description="This Visakhapatnam property may have been unpublished or removed, or the listing link is invalid."
+            onGoHome={() => handleNavigate('home')}
+            onExplore={() => handleNavigate('explore')}
           />
         )}
 
@@ -810,10 +1137,30 @@ export default function App() {
             initialCheckIn={filters.checkIn}
             initialCheckOut={filters.checkOut}
             initialGuests={filters.guests}
+            initialQuantity={filters.quantity || 1}
             onBack={() => handleNavigate('explore')}
             onToggleFavorite={handleToggleFavorite}
             onShare={handleShareProperty}
-            onStartBooking={(property, room, checkIn, checkOut, guests, stayUnits) => {
+            onStartBooking={(
+              property,
+              room,
+              checkIn,
+              checkOut,
+              guests,
+              stayUnits,
+              quantity,
+              quote
+            ) => {
+              trackAnalyticsEvent({
+                eventName: 'booking_start',
+                area: property.area,
+                category: property.category,
+                propertyId: property.id,
+                metadata: {
+                  bookingMode: property.bookingMode,
+                  quantity,
+                },
+              });
               setBookingContext({
                 property,
                 room,
@@ -821,6 +1168,8 @@ export default function App() {
                 checkOut,
                 guests,
                 stayUnits,
+                quantity,
+                quote,
               });
             }}
             onOpenAuth={handleOpenAuth}
@@ -843,92 +1192,99 @@ export default function App() {
             onOpenDetails={handleOpenProperty}
             onShare={handleShareProperty}
             onRunSavedSearch={(srch) => {
+              const saved = (srch.filters || {}) as Record<string, unknown>;
               setFilters({
-                ...filters,
+                ...DEFAULT_FILTERS,
                 area: srch.area,
                 category: srch.category,
                 maxBudget: srch.maxBudget,
                 guests: srch.guests,
+                quantity: Number(saved.quantity) || 1,
+                minPrice: Number(saved.minPrice) || 0,
+                minRating: Number(saved.minRating) || 0,
+                checkIn: typeof saved.checkIn === 'string' ? saved.checkIn : '',
+                checkOut: typeof saved.checkOut === 'string' ? saved.checkOut : '',
+                query: typeof saved.query === 'string' ? saved.query : '',
+                amenities: Array.isArray(saved.amenities)
+                  ? (saved.amenities as string[])
+                  : [],
               });
+              if (typeof saved.bookingMode === 'string') {
+                setBookingModeFilter(saved.bookingMode);
+              }
+              if (typeof saved.sort === 'string') {
+                setSortBy(saved.sort);
+              }
+              setExplorePage(1);
               handleNavigate('explore');
             }}
+            onRenameSavedSearch={async (id, nextName) => {
+              await apiRequest(`/api/saved-searches/${id}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ searchName: nextName }),
+              });
+              showToast('Saved search renamed.');
+              await loadUserPrivateData(user);
+            }}
             onDeleteSavedSearch={async (id) => {
-              if (isFirebaseSessionActive() && user) {
-                await deleteSavedSearchInFirestore(user.id, id);
-              } else {
-                await apiRequest(`/api/saved-searches/${id}`, { method: 'DELETE' });
-              }
+              await apiRequest(`/api/saved-searches/${id}`, { method: 'DELETE' });
               await loadUserPrivateData(user);
             }}
             onPayBooking={async (bookingId) => {
-              if (isFirebaseSessionActive() && user) {
-                await payBookingInFirestore(user.id, bookingId, 'UPI Instant');
-              } else {
-                await apiRequest(`/api/bookings/${bookingId}/pay`, {
-                  method: 'POST',
-                  body: JSON.stringify({ paymentMethod: 'UPI Instant' }),
-                });
-              }
+              const idempKey =
+                typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+                  ? crypto.randomUUID()
+                  : `pay-${bookingId}-${Date.now()}`;
+              await apiRequest(`/api/bookings/${bookingId}/pay`, {
+                method: 'POST',
+                headers: { 'Idempotency-Key': idempKey },
+                body: JSON.stringify({ paymentMethod: 'UPI Instant' }),
+              });
               showToast('Payment verified and booking confirmed.');
               await Promise.all([loadUserPrivateData(user), loadPublicData()]);
             }}
             onCancelBooking={async (bookingId) => {
-              if (isFirebaseSessionActive() && user) {
-                await cancelBookingInFirestore(user.id, bookingId);
-              } else {
-                await apiRequest(`/api/bookings/${bookingId}/cancel`, { method: 'POST' });
-              }
+              await apiRequest(`/api/bookings/${bookingId}/cancel`, { method: 'POST' });
               showToast('Booking cancelled and inventory released.');
               await Promise.all([loadUserPrivateData(user), loadPublicData()]);
             }}
             onSendMessage={async (propertyId, bookingId, text) => {
-              if (isFirebaseSessionActive() && user) {
-                const matchedBooking = bookings.find((b) => b.id === bookingId);
-                const matchedProp = allPublishedProperties.find((p) => p.id === propertyId);
-                const ownerId =
-                  matchedBooking?.ownerId || matchedProp?.ownerId || 'usr_owner_1';
-                const customerId = matchedBooking?.customerId || user.id;
-                await sendMessageInFirestore({
-                  sender: user,
-                  propertyId,
-                  ownerId,
-                  customerId,
-                  bookingId,
-                  text,
-                });
-              } else {
-                await apiRequest('/api/messages', {
-                  method: 'POST',
-                  body: JSON.stringify({ propertyId, bookingId, text }),
-                });
-              }
+              await apiRequest('/api/messages', {
+                method: 'POST',
+                body: JSON.stringify({ propertyId, bookingId, text }),
+              });
+              await loadUserPrivateData(user);
+            }}
+            onMarkSingleNotificationRead={async (notifId) => {
+              await apiRequest(`/api/notifications/${notifId}/read`, { method: 'POST' });
+              await loadUserPrivateData(user);
+            }}
+            onMarkAllNotificationsRead={async () => {
+              await apiRequest('/api/notifications/read', { method: 'POST' });
               await loadUserPrivateData(user);
             }}
             onUpdateProfile={async (name, phone) => {
-              if (isFirebaseSessionActive() && user) {
-                await updateFirestoreUserProfile(user.id, name, phone);
-                const initials =
-                  name
-                    .trim()
-                    .split(/\s+/)
-                    .slice(0, 2)
-                    .map((s) => s[0]?.toUpperCase() || '')
-                    .join('') || user.avatarInitials;
-                setUser({
-                  ...user,
-                  name: name.trim(),
-                  phone: phone.trim(),
-                  avatarInitials: initials,
-                });
-              } else {
-                const res = await apiRequest<{ user: UserProfile }>('/api/account', {
-                  method: 'PATCH',
-                  body: JSON.stringify({ name, phone }),
-                });
-                setUser(res.user);
-              }
-              showToast('Account profile updated.');
+              const res = await apiRequest<{ user: UserProfile }>('/api/account', {
+                method: 'PATCH',
+                body: JSON.stringify({ name, phone }),
+              });
+              setUser(res.user);
+              showToast('Account profile updated in Supabase.');
             }}
+            onExploreStays={() => handleNavigate('explore')}
+            onUserUpdated={(updated) => {
+              currentUserRef.current = updated;
+              setUser(updated);
+            }}
+            onAccountDeleted={() => {
+              currentUserRef.current = null;
+              setUser(null);
+              handleNavigate('home');
+            }}
+            onOpenOnboarding={() => setOnboardingOpen(true)}
+            onOpenPrivacy={() => handleNavigate('privacy')}
+            onOpenTerms={() => handleNavigate('terms')}
+            onNotifyToast={showToast}
             onLogout={handleLogout}
             onSwitchToOwnerPortal={() => {
               if (canAccessOwnerPortal(user)) {
@@ -943,23 +1299,65 @@ export default function App() {
         {activeTab === 'owner' && (
           <OwnerPortalView
             user={user}
+            categories={supabaseCategories}
+            neighborhoods={supabaseNeighborhoods}
             onOpenAuth={handleOpenAuth}
             onPropertyPublished={() => {
-              loadPublicData();
-              fetchExploreProperties(filters, sortBy, bookingModeFilter);
+              void loadPublicData();
+              void fetchExploreProperties(filters, sortBy, bookingModeFilter, explorePage);
+            }}
+            onUserUpdated={(updated) => {
+              currentUserRef.current = updated;
+              setUser(updated);
+            }}
+            onOpenOnboarding={() => setOnboardingOpen(true)}
+            onNotifyToast={showToast}
+          />
+        )}
+
+        {activeTab === 'admin' && (
+          <AdminDashboard
+            user={user}
+            categories={supabaseCategories}
+            neighborhoods={supabaseNeighborhoods}
+            onOpenAuth={handleOpenAuth}
+            onUserUpdated={(updated) => {
+              currentUserRef.current = updated;
+              setUser(updated);
+            }}
+            onDataChanged={() => {
+              void loadPublicData();
+              void fetchExploreProperties(filters, sortBy, bookingModeFilter, explorePage);
             }}
             onNotifyToast={showToast}
           />
         )}
+
+        {(activeTab === 'privacy' || activeTab === 'terms') && (
+          <LegalPagesView
+            mode={activeTab}
+            publicConfig={publicConfig}
+            onBack={() => handleNavigate('home')}
+            onNavigateOther={(target) => handleNavigate(target)}
+            onOpenAccount={() => handleNavigate('profile')}
+          />
+        )}
+
+        {activeTab === 'not_found' && (
+          <NotFoundView
+            onGoHome={() => handleNavigate('home')}
+            onExplore={() => handleNavigate('explore')}
+          />
+        )}
       </main>
 
-      {/* Quiet Footer (Desktop) */}
-      <footer className="hidden md:block border-t border-white/10 bg-[#020D24]/80 py-6 px-8 relative z-10">
-        <div className="mx-auto max-w-[1340px] flex items-center justify-between text-xs text-[#9BB5DB]">
+      {/* Footer (Mobile + Desktop) */}
+      <footer className="border-t border-white/10 bg-[#020D24]/80 pt-6 pb-24 md:py-6 px-4 sm:px-8 relative z-10">
+        <div className="mx-auto max-w-[1340px] flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-[#9BB5DB]">
           <div>
             © {new Date().getFullYear()} StayFinder · Visakhapatnam, Andhra Pradesh, India
           </div>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <button
               type="button"
               onClick={() => handleNavigate('discover')}
@@ -983,6 +1381,27 @@ export default function App() {
             >
               Owner Portal
             </button>
+            <button
+              type="button"
+              onClick={() => setOnboardingOpen(true)}
+              className="hover:text-cyan-300"
+            >
+              Quick Guide
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNavigate('privacy')}
+              className="hover:text-cyan-300"
+            >
+              Privacy Policy
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNavigate('terms')}
+              className="hover:text-cyan-300"
+            >
+              Terms &amp; Conditions
+            </button>
           </div>
         </div>
       </footer>
@@ -999,13 +1418,15 @@ export default function App() {
         checkOut={bookingContext?.checkOut || ''}
         guests={bookingContext?.guests || 1}
         stayUnits={bookingContext?.stayUnits || 1}
+        quantity={bookingContext?.quantity || 1}
+        quote={bookingContext?.quote || null}
         user={user}
         onClose={() => setBookingContext(null)}
         onRequireAuth={() => handleOpenAuth('customer')}
         onBookingCompleted={() => {
-          loadUserPrivateData(user);
-          loadPublicData();
-          fetchExploreProperties(filters, sortBy, bookingModeFilter);
+          void loadUserPrivateData(user);
+          void loadPublicData();
+          void fetchExploreProperties(filters, sortBy, bookingModeFilter, explorePage);
         }}
         onViewBookings={() => handleNavigate('bookings')}
       />
@@ -1013,15 +1434,32 @@ export default function App() {
       <AuthModal
         open={authModalOpen}
         defaultRole={authDefaultRole}
+        actionMode={authActionMode}
+        actionCode={authActionCode}
+        onClearAction={() => {
+          setAuthActionMode(null);
+          setAuthActionCode(null);
+          if (typeof window !== 'undefined' && window.location.search) {
+            window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+          }
+        }}
+        onOpenPrivacy={() => {
+          setAuthModalOpen(false);
+          handleNavigate('privacy');
+        }}
+        onOpenTerms={() => {
+          setAuthModalOpen(false);
+          handleNavigate('terms');
+        }}
         onClose={() => setAuthModalOpen(false)}
         onSuccess={(signedInUser) => {
           currentUserRef.current = signedInUser;
           setUser(signedInUser);
           showToast(`Signed in as ${signedInUser.name}`);
-          loadPublicData();
-          fetchExploreProperties(filters, sortBy, bookingModeFilter);
+          void loadPublicData();
+          void fetchExploreProperties(filters, sortBy, bookingModeFilter, explorePage);
           if (authDefaultRole === 'owner' && canAccessOwnerPortal(signedInUser)) {
-            setActiveTab('owner');
+            handleNavigate('owner');
           }
         }}
       />
@@ -1031,6 +1469,23 @@ export default function App() {
         onClose={() => setTourOpen(false)}
         onExplore={() => handleNavigate('explore')}
       />
+
+      <OnboardingModal
+        open={onboardingOpen}
+        role={user?.role === 'owner' ? 'owner' : 'customer'}
+        userName={user?.name}
+        onComplete={() => void handleCompleteOnboarding()}
+        onClose={() => setOnboardingOpen(false)}
+        onActionNavigate={(target) => {
+          if (target === 'owner' && !canAccessOwnerPortal(user)) {
+            handleOpenAuth('owner');
+            return;
+          }
+          handleNavigate(target);
+        }}
+      />
+
+      <CookieConsentBanner onOpenPrivacy={() => handleNavigate('privacy')} />
 
       {/* Toast Notification */}
       {toast && (

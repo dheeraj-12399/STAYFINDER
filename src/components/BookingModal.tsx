@@ -15,11 +15,17 @@ import type {
   UserProfile,
 } from '../types/stayfinder';
 import { apiRequest, formatINR } from '../lib/api';
-import {
-  createBookingInFirestore,
-  isFirebaseSessionActive,
-  payBookingInFirestore,
-} from '../lib/firestoreDb';
+import { trackAnalyticsEvent } from '../lib/analytics';
+import { validateFullNameInput, validateOptionalPhoneInput } from '../lib/validation';
+
+interface QuotePreview {
+  baseAmount: number;
+  serviceFee: number;
+  gstAmount: number;
+  depositAmount: number;
+  totalAmount: number;
+  durationUnits: number;
+}
 
 interface BookingModalProps {
   open: boolean;
@@ -29,6 +35,8 @@ interface BookingModalProps {
   checkOut: string;
   guests: number;
   stayUnits: number;
+  quantity?: number;
+  quote?: QuotePreview | null;
   user: UserProfile | null;
   onClose: () => void;
   onRequireAuth: () => void;
@@ -44,6 +52,8 @@ export function BookingModal({
   checkOut,
   guests,
   stayUnits,
+  quantity = 1,
+  quote,
   user,
   onClose,
   onRequireAuth,
@@ -59,6 +69,11 @@ export function BookingModal({
   const [paymentMethod, setPaymentMethod] = useState('UPI (GPay / PhonePe)');
   const [paying, setPaying] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
+  const [idempotencyKey, setIdempotencyKey] = useState<string>(() =>
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `pay-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  );
 
   useEffect(() => {
     if (user) {
@@ -71,6 +86,11 @@ export function BookingModal({
     if (!open) {
       setCreatedBooking(null);
       setError(null);
+      setIdempotencyKey(
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `pay-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+      );
     }
   }, [open]);
 
@@ -92,53 +112,70 @@ export function BookingModal({
 
   if (!open || !property || !room) return null;
 
-  const baseAmount = room.price * stayUnits;
-  const serviceFee = Math.round(baseAmount * 0.03);
-  const gstAmount = Math.round(serviceFee * 0.18);
-  const depositAmount = room.billingUnit === 'month' ? property.securityDeposit : 0;
-  const totalAmount = baseAmount + serviceFee + gstAmount + depositAmount;
+  const durationUnits = quote ? quote.durationUnits : stayUnits;
+  const baseAmount = quote ? quote.baseAmount : room.price * durationUnits * quantity;
+  const serviceFee = quote ? quote.serviceFee : Math.round(baseAmount * 0.03);
+  const gstAmount = quote ? quote.gstAmount : Math.round(serviceFee * 0.18);
+  const depositAmount =
+    quote
+      ? quote.depositAmount
+      : room.billingUnit === 'month'
+        ? property.securityDeposit * quantity
+        : 0;
+  const totalAmount = quote
+    ? quote.totalAmount
+    : baseAmount + serviceFee + gstAmount + depositAmount;
 
   const handleSubmitBooking = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!user) {
       onRequireAuth();
+      return;
+    }
+    const nameErr = validateFullNameInput(guestName);
+    if (nameErr) {
+      setError(nameErr);
+      return;
+    }
+    const phoneErr = validateOptionalPhoneInput(guestPhone);
+    if (phoneErr) {
+      setError(phoneErr);
       return;
     }
     setError(null);
     setSubmitting(true);
     try {
-      const booking = isFirebaseSessionActive()
-        ? await createBookingInFirestore({
-            uid: user.id,
-            userEmail: user.email,
-            property,
-            room,
-            checkIn,
-            checkOut,
-            guests,
-            stayUnits,
-            customerName: guestName,
-            customerPhone: guestPhone,
-            notes,
-          })
-        : (
-            await apiRequest<{ booking: BookingRecord }>('/api/bookings', {
-              method: 'POST',
-              body: JSON.stringify({
-                propertyId: property.id,
-                roomId: room.id,
-                checkIn,
-                checkOut,
-                guests,
-                stayUnits,
-                customerName: guestName,
-                customerPhone: guestPhone,
-                notes,
-              }),
-            })
-          ).booking;
-      setCreatedBooking(booking);
-      onBookingCompleted(booking);
+      const res = await apiRequest<{ booking: BookingRecord }>('/api/bookings', {
+        method: 'POST',
+        body: JSON.stringify({
+          propertyId: property.id,
+          roomId: room.id,
+          checkIn,
+          checkOut,
+          guests,
+          quantity,
+          notes,
+        }),
+      });
+      setCreatedBooking(res.booking);
+      setIdempotencyKey(
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `pay-${res.booking.id}-${Date.now()}`
+      );
+      trackAnalyticsEvent({
+        eventName: 'booking_created',
+        area: property.area,
+        category: property.category,
+        propertyId: property.id,
+        metadata: {
+          bookingMode: property.bookingMode,
+          status: res.booking.status,
+          quantity,
+        },
+      });
+      onBookingCompleted(res.booking);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to submit booking.');
     } finally {
@@ -147,24 +184,31 @@ export function BookingModal({
   };
 
   const handlePayNow = async () => {
-    if (!createdBooking) return;
+    if (!createdBooking || paying) return;
     setError(null);
     setPaying(true);
     try {
-      const booking =
-        isFirebaseSessionActive() && user
-          ? await payBookingInFirestore(user.id, createdBooking.id, paymentMethod)
-          : (
-              await apiRequest<{ booking: BookingRecord }>(
-                `/api/bookings/${createdBooking.id}/pay`,
-                {
-                  method: 'POST',
-                  body: JSON.stringify({ paymentMethod }),
-                }
-              )
-            ).booking;
-      setCreatedBooking(booking);
-      onBookingCompleted(booking);
+      const res = await apiRequest<{ booking: BookingRecord }>(
+        `/api/bookings/${createdBooking.id}/pay`,
+        {
+          method: 'POST',
+          headers: {
+            'Idempotency-Key': idempotencyKey,
+          },
+          body: JSON.stringify({ paymentMethod }),
+        }
+      );
+      setCreatedBooking(res.booking);
+      trackAnalyticsEvent({
+        eventName: 'payment_completed',
+        area: property.area,
+        category: property.category,
+        propertyId: property.id,
+        metadata: {
+          paymentMethod,
+        },
+      });
+      onBookingCompleted(res.booking);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Payment verification failed.');
     } finally {
@@ -174,6 +218,8 @@ export function BookingModal({
 
   const mins = Math.floor(secondsLeft / 60);
   const secs = secondsLeft % 60;
+  const isAwaitingOwner =
+    createdBooking?.status === 'pending' || createdBooking?.status === 'awaiting_owner';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto">
@@ -208,7 +254,8 @@ export function BookingModal({
                 {property.name}
               </h3>
               <p className="text-xs text-[#9BB5DB]">
-                {room.title} · {checkIn} to {checkOut} · {guests} {guests === 1 ? 'Guest' : 'Guests'}
+                {room.title} · {checkIn} to {checkOut} · {guests} {guests === 1 ? 'Guest' : 'Guests'} ·{' '}
+                {quantity} {quantity === 1 ? 'Unit' : 'Units'}
               </p>
             </div>
 
@@ -261,11 +308,14 @@ export function BookingModal({
 
             <div className="rounded-2xl border border-white/10 bg-[#03102B]/80 p-4 space-y-2 text-xs">
               <div className="flex justify-between text-[#B9C9E5]">
-                <span>Stay Charges ({stayUnits} {room.billingUnit})</span>
+                <span>
+                  Stay Charges ({durationUnits} {room.billingUnit}
+                  {durationUnits > 1 ? 's' : ''} × {quantity} {quantity > 1 ? 'units' : 'unit'})
+                </span>
                 <span className="tabular-nums text-white">{formatINR(baseAmount)}</span>
               </div>
               <div className="flex justify-between text-[#B9C9E5]">
-                <span>Service Fee &amp; GST</span>
+                <span>Service Fee (3%) &amp; GST (18%)</span>
                 <span className="tabular-nums text-white">
                   {formatINR(serviceFee + gstAmount)}
                 </span>
@@ -374,7 +424,7 @@ export function BookingModal({
         )}
 
         {/* STEP 2B: AWAITING OWNER APPROVAL */}
-        {createdBooking && createdBooking.status === 'awaiting_owner' && (
+        {createdBooking && isAwaitingOwner && (
           <div className="text-center space-y-4 py-2">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-amber-400/50 bg-amber-500/15 text-amber-300">
               <Clock className="h-7 w-7" />
@@ -421,7 +471,8 @@ export function BookingModal({
             </div>
             <div>
               <div className="font-mono text-xs text-emerald-300">
-                Confirmed · {createdBooking.referenceCode} · Receipt {createdBooking.paymentId}
+                Confirmed · {createdBooking.referenceCode} · Receipt{' '}
+                {createdBooking.receipt?.receiptNumber || createdBooking.paymentId}
               </div>
               <h3 className="mt-1 font-display text-xl font-bold text-white">
                 Stay Confirmed in Visakhapatnam

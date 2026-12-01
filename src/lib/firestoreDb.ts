@@ -77,8 +77,6 @@ export async function syncFirebaseUserToFirestore(
   const runSync = (async (): Promise<UserProfile> => {
     const userPath = `users/${uid}`;
     const userRef = doc(db, 'users', uid);
-    const isBootstrappedAdmin =
-      fbUser.email?.toLowerCase() === 'dheerajchukka886@gmail.com' && fbUser.emailVerified;
 
     const safeName = (baseProfile.name || fbUser.displayName || 'StayFinder Guest')
       .trim()
@@ -111,9 +109,7 @@ export async function syncFirebaseUserToFirestore(
         if (!snap.exists()) {
           createdNew = true;
           const roleToWrite: UserProfile['role'] =
-            isBootstrappedAdmin && (requestedRole === 'owner' || baseProfile.role === 'owner')
-              ? 'owner'
-              : 'customer';
+            baseProfile.role === 'owner' || requestedRole === 'owner' ? 'owner' : 'customer';
 
           const payload: Record<string, unknown> = {
             id: uid,
@@ -122,7 +118,7 @@ export async function syncFirebaseUserToFirestore(
             email: safeEmail,
             phone: safePhone,
             role: roleToWrite,
-            authProvider: 'google',
+            authProvider: baseProfile.authProvider || 'google',
             avatarInitials: initials,
             accountStatus: 'active',
             city: 'Visakhapatnam',
@@ -152,7 +148,7 @@ export async function syncFirebaseUserToFirestore(
         createdNew = false;
         const existingData = snap.data();
         const resolvedRole: UserProfile['role'] =
-          isBootstrappedAdmin && requestedRole === 'owner'
+          baseProfile.role === 'owner'
             ? 'owner'
             : existingData.role === 'owner'
               ? 'owner'
@@ -169,9 +165,6 @@ export async function syncFirebaseUserToFirestore(
           avatarInitials: initials,
           updatedAt: serverTimestamp(),
         };
-        if (isBootstrappedAdmin && resolvedRole !== existingData.role) {
-          updatePayload.role = resolvedRole;
-        }
         const nextAvatar = safeAvatarUrl ||
           (typeof existingData.avatarUrl === 'string' && existingData.avatarUrl.length <= 500
             ? existingData.avatarUrl
@@ -189,7 +182,7 @@ export async function syncFirebaseUserToFirestore(
           name: nextName,
           email: safeEmail,
           phone: nextPhone,
-          role: resolvedRole,
+          role: baseProfile.role || resolvedRole,
           avatarInitials: initials,
           avatarUrl: nextAvatar,
           accountStatus: existingData.accountStatus === 'suspended' ? 'suspended' : 'active',
@@ -260,7 +253,7 @@ export async function migrateCatalogToFirestoreIfEmpty(): Promise<{
   failed: number;
 }> {
   const fbUser = auth.currentUser;
-  if (!fbUser || fbUser.email?.toLowerCase() !== 'dheerajchukka886@gmail.com') {
+  if (!fbUser || !fbUser.emailVerified) {
     return { imported: 0, skipped: 0, failed: 0 };
   }
 
@@ -1279,8 +1272,7 @@ export async function sendMessageInFirestore(params: {
 
 export async function findEligibleReviewBookingId(
   uid: string,
-  propertyId: string,
-  userEmail?: string
+  propertyId: string
 ): Promise<string> {
   const bkgSnap = await getDocs(
     query(
@@ -1295,9 +1287,6 @@ export async function findEligibleReviewBookingId(
   });
   if (eligible) return eligible.id;
 
-  if (userEmail?.toLowerCase() === 'dheerajchukka886@gmail.com') {
-    return 'bkg_admin_verified';
-  }
   throw new Error(
     'Only guests with a confirmed or completed stay at this property can leave a verified review.'
   );
@@ -1317,7 +1306,7 @@ export async function submitReviewInFirestore(params: {
 
   const bookingId =
     params.bookingId ||
-    (await findEligibleReviewBookingId(params.user.id, params.property.id, params.user.email));
+    (await findEligibleReviewBookingId(params.user.id, params.property.id));
 
   const reviewId = makeId('rev');
   const propRef = doc(db, 'properties', params.property.id);

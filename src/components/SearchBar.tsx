@@ -19,7 +19,11 @@ export interface SearchFilters {
   checkIn: string;
   checkOut: string;
   guests: number;
+  quantity?: number;
+  minPrice?: number;
   maxBudget: number;
+  minRating?: number;
+  amenities?: string[];
   query: string;
 }
 
@@ -53,7 +57,7 @@ export function SearchBar({
   }, []);
 
   const handleDesktopSubmit = () => {
-    if (filters.checkIn && filters.checkOut && filters.checkOut < filters.checkIn) {
+    if (filters.checkIn && filters.checkOut && filters.checkOut <= filters.checkIn) {
       setValidationError('Check-out date must be after check-in date.');
       setOpenField('dates');
       return;

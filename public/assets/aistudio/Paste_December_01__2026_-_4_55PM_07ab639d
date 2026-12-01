@@ -1,0 +1,1088 @@
+# STAYFINDER — ADVANCED ADMIN INTELLIGENCE, ANALYTICS & SECURITY HARDENING
+
+Act as a senior security engineer, application security architect, data engineer, backend engineer, and analytics specialist.
+
+Your mission is to upgrade my existing StayFinder application into a highly secure, professionally monitored accommodation marketplace with an advanced Admin Intelligence Dashboard and comprehensive defense-in-depth security.
+
+## 1. PROJECT CONTEXT — DO NOT CHANGE THE ARCHITECTURE
+
+StayFinder is an existing full-stack accommodation marketplace.
+
+Current architecture:
+- Frontend: React + TypeScript + Vite + Tailwind CSS.
+- Backend: Node.js + Express.
+- Database: Supabase PostgreSQL.
+- Storage: Supabase Storage, existing bucket `stayfinder-images`.
+- Authentication: Firebase Authentication, including Google sign-in and existing email authentication.
+- Firebase Admin SDK: server-side token verification.
+- Hosting: Render.
+- Roles: customer, owner, admin.
+- City focus: Visakhapatnam, India.
+
+Existing features include:
+- Customer marketplace, discovery, search, filtering and property details.
+- Favorites and saved searches.
+- Booking engine and inventory protections.
+- Owner-approval and instant-booking workflows.
+- Booking holds, payments, cancellation and booking statuses.
+- Customer reviews.
+- Owner dashboard and property/room management.
+- Owner messaging and notifications.
+- Admin dashboard and property moderation.
+- Analytics events and error monitoring.
+- Onboarding.
+- Privacy and Terms pages.
+- Account deletion.
+- Production security headers and API protection.
+
+### NON-NEGOTIABLE RULES
+
+1. Inspect the entire existing project before making changes.
+2. Inspect the current database schema and actual data relationships.
+3. Preserve existing functionality, design, APIs and working workflows.
+4. Do not rebuild the application from scratch.
+5. Do not replace Firebase Authentication.
+6. Do not replace Supabase.
+7. Do not introduce Firestore, MongoDB, local JSON persistence, mock databases or alternate authentication systems.
+8. Do not remove working features to simplify development.
+9. Never expose Supabase service-role keys, Firebase Admin credentials, private keys or secrets to the frontend.
+10. Never trust frontend role checks, payment status, booking totals, inventory or authorization.
+11. Never fabricate analytics data, security incidents or metrics.
+12. Use additive, backward-compatible migrations wherever possible.
+13. Never drop tables, reset the database or destroy existing data.
+14. Implement functionality, not just a UI mockup.
+15. Work in clearly defined phases, compile, test and fix regressions before continuing.
+16. Keep the existing StayFinder branding and design language, but upgrade the admin dashboard to a premium, professional intelligence interface.
+17. Every security control must be implemented server-side where applicable.
+18. Clearly distinguish implemented, verified, partially implemented and not configured features.
+19. Never claim security is guaranteed or that the website is 100% secure.
+20. Do not silently skip a security vulnerability because fixing it is inconvenient.
+
+---
+
+# PHASE A — FULL SECURITY AUDIT
+
+Perform a complete audit of the existing codebase.
+
+Inspect:
+
+- Authentication and Firebase token verification.
+- Admin authorization and bootstrap.
+- Owner authorization and ownership isolation.
+- Customer permissions.
+- All Express routes.
+- Middleware ordering.
+- Session cookies and bearer token handling.
+- CSRF protection.
+- CORS.
+- Rate limiting.
+- Request validation.
+- Database access.
+- Supabase RLS policies.
+- Storage bucket access and policies.
+- File uploads and image processing.
+- Booking and payment workflows.
+- Inventory concurrency.
+- Account suspension and deletion.
+- Error handling.
+- Secrets and environment variables.
+- Logging.
+- Analytics.
+- Admin operations.
+- Dependencies and vulnerabilities.
+- Deployment configuration.
+- Backup and recovery procedures.
+
+Create a security audit report with:
+
+- Finding ID.
+- Severity: Critical, High, Medium, Low, Informational.
+- Affected component.
+- Description.
+- Exploitability.
+- Potential impact.
+- Recommended remediation.
+- Status.
+- Verification evidence.
+
+Prioritize Critical and High issues first.
+
+Do not begin by redesigning the frontend. Secure the architecture first.
+
+---
+
+# PHASE B — ADVANCED ADMIN ANALYTICS
+
+Upgrade the Admin Dashboard into a powerful business intelligence system.
+
+Create analytics workspaces:
+
+1. Executive Overview.
+2. Revenue & Financial Intelligence.
+3. Booking Intelligence.
+4. Customer Intelligence.
+5. Owner Intelligence.
+6. Property Intelligence.
+7. Market & Location Intelligence.
+8. Conversion Funnel.
+9. Growth & Retention.
+10. Live Activity.
+11. Fraud & Risk Intelligence.
+12. Security Operations Center.
+13. System Health.
+14. Custom Reports.
+
+## Executive Overview KPIs
+
+Display real database-backed metrics:
+
+- Total registered customers.
+- Total registered owners.
+- Active customers.
+- Active owners.
+- Total properties.
+- Published properties.
+- Draft properties.
+- Pending property approvals.
+- Total bookings.
+- Confirmed bookings.
+- Pending bookings.
+- Completed bookings.
+- Cancelled bookings.
+- Total booking value.
+- Gross revenue.
+- Net revenue where properly defined.
+- Refund amounts.
+- Average booking value.
+- Occupancy rate where reliable inventory data exists.
+- Average review rating.
+- Customer growth.
+- Owner growth.
+- Booking growth.
+- Revenue growth.
+
+Each KPI must include:
+
+- Current value.
+- Comparison period.
+- Percentage change.
+- Trend visualization.
+- Relevant date range.
+- Definition of the metric.
+- Drill-down to the underlying records where authorized.
+
+Do not mislabel booking value as platform revenue.
+
+Clearly define financial metrics based on actual payment and fee records. If platform fees or net revenue cannot be reliably calculated from existing data, show the metric as unavailable and document what data is missing.
+
+## Revenue & Financial Intelligence
+
+Create:
+
+- Daily revenue chart.
+- Weekly revenue chart.
+- Monthly revenue chart.
+- Quarterly revenue.
+- Yearly revenue.
+- Gross booking value.
+- Payments received.
+- Refunds.
+- Net financial totals based on actual records.
+- Average transaction amount.
+- Revenue by property category.
+- Revenue by neighborhood.
+- Revenue by property.
+- Revenue by booking type.
+- Payment status breakdown.
+- Payment method breakdown where available.
+- Refund analysis.
+- Financial trend comparison.
+
+Use INR formatting.
+
+Do not count unpaid bookings as revenue.
+
+Prevent duplicate payment records from inflating totals.
+
+## Booking Intelligence
+
+Analyze:
+
+- Booking creation trends.
+- Booking status distribution.
+- Confirmed booking trends.
+- Completed booking trends.
+- Pending booking trends.
+- Rejected bookings.
+- Cancelled bookings.
+- Cancellation rate.
+- Average booking duration.
+- Average booking value.
+- Booking lead time.
+- Booking type distribution.
+- Owner approval time.
+- Owner acceptance rate.
+- Booking demand by day of week.
+- Booking demand by month.
+- Inventory availability.
+- Booking conflicts and failed attempts.
+
+## Conversion Funnel
+
+Create an actual event-based funnel:
+
+Website visit → Search → Property view → Booking initiation → Booking creation → Payment → Booking confirmation.
+
+Calculate:
+
+- Conversion rate per stage.
+- Drop-off rate per stage.
+- Funnel trends.
+- Device segmentation where available.
+- Traffic source segmentation where available and consent-compliant.
+- Date-range comparison.
+
+Do not invent funnel stages for which tracking data is absent.
+
+Identify missing analytics events and implement only those needed.
+
+## Property Intelligence
+
+Display:
+
+- Most viewed properties.
+- Most booked properties.
+- Highest revenue properties.
+- Best-rated properties.
+- Properties with low conversion.
+- Properties with high cancellation rates.
+- Properties with no recent views.
+- Properties with low availability.
+- Property category performance.
+- Property approval turnaround.
+- Published versus unpublished property counts.
+- Property performance by neighborhood.
+- Listing completeness score.
+- Owner performance.
+
+Allow admins to drill into a property and view its authorized analytics.
+
+## Location & Market Intelligence
+
+Analyze:
+
+- Demand by neighborhood.
+- Bookings by neighborhood.
+- Revenue by neighborhood.
+- Property supply by neighborhood.
+- Average price by neighborhood.
+- Occupancy by neighborhood when calculable.
+- Popular categories by location.
+- Search demand versus available supply.
+- Price distribution.
+- Seasonal trends.
+
+Use Vizag neighborhoods already supported by StayFinder. Do not invent location records.
+
+## Customer Intelligence
+
+Display:
+
+- New customers.
+- Returning customers.
+- Customer retention.
+- Repeat booking rate.
+- Average bookings per customer.
+- Customer lifetime value estimates.
+- Customer activity trends.
+- Customer booking patterns.
+- Cancellation patterns.
+- Customer satisfaction.
+- Customer segments.
+
+Clearly mark estimated LTV as an estimate and disclose the calculation.
+
+Never expose passwords, access tokens, private contact information or sensitive customer data in analytics exports.
+
+## Owner Intelligence
+
+Display:
+
+- New owners.
+- Active owners.
+- Owners with published properties.
+- Owner onboarding completion.
+- Owner property submission trends.
+- Approval rate.
+- Rejection rate.
+- Booking acceptance rate.
+- Average owner response time.
+- Owner cancellation rate.
+- Property performance.
+- Owner revenue and booking totals where authorized.
+- Owners with inactive listings.
+- Owners requiring support.
+
+## Advanced Analytics Controls
+
+Provide:
+
+- Date-range selector.
+- Custom date range.
+- Today.
+- Last 7 days.
+- Last 30 days.
+- Last 90 days.
+- This month.
+- Last month.
+- This quarter.
+- This year.
+- Previous-period comparison.
+- Daily/weekly/monthly/quarterly/yearly aggregation.
+- Search.
+- Filters.
+- Sort.
+- Pagination.
+- CSV export.
+- PDF reports.
+- Charts.
+- Tables.
+- Heatmaps.
+- Trend lines.
+- Drill-down navigation.
+- Dashboard customization where feasible.
+
+Analytics endpoints must be secured with admin authorization.
+
+Do not query the entire database and calculate all analytics in the browser.
+
+Use efficient PostgreSQL aggregations, indexes where justified, and server-side filtering.
+
+Avoid expensive repeated full-table scans.
+
+Use caching only where safe and ensure sensitive/admin results are not shared across users or roles.
+
+---
+
+# PHASE C — SECURITY OPERATIONS CENTER
+
+Build a dedicated Security Center within Admin.
+
+Include:
+
+- Security overview.
+- Critical alerts.
+- High-risk alerts.
+- Suspicious login activity.
+- Authentication failures.
+- Rate-limit events.
+- Blocked requests.
+- Suspicious account activity.
+- Account takeover indicators.
+- Session and token abuse indicators.
+- Suspicious signup activity.
+- Booking abuse.
+- Payment anomalies.
+- Repeated cancellations.
+- Property spam.
+- Review manipulation.
+- Owner/customer impersonation.
+- Admin action history.
+- Security event timelines.
+- System health.
+- Incident status.
+- Security alert acknowledgement.
+- Incident investigation notes.
+- Alert severity.
+- Alert source.
+- Timestamp.
+- Status: new, investigating, resolved, dismissed.
+- Safe response actions.
+
+Do not show secrets or sensitive raw payloads in the Security Center.
+
+Security events should have structured data and severity.
+
+Do not claim IP geolocation, active-user counts, bot detection, or fraud detection unless the necessary reliable data is actually available.
+
+---
+
+# PHASE D — AUTHENTICATION SECURITY
+
+Use Firebase Authentication as the identity provider.
+
+Verify Firebase ID tokens server-side with Firebase Admin SDK.
+
+Ensure:
+
+- Token signature validation.
+- Token expiration validation.
+- Correct Firebase project validation.
+- Session expiry.
+- Session revocation handling.
+- Suspended account rejection.
+- Deleted account rejection.
+- Role validation from trusted backend data.
+- Secure login/logout.
+- Email verification enforcement for applicable actions.
+- Existing Google Sign-In remains operational.
+- Existing email/password login remains operational.
+- Password reset remains operational.
+- Firebase configured password policy is enforced.
+- No client-side role escalation.
+
+## Admin MFA
+
+Implement a secure mandatory MFA policy for administrator accounts.
+
+Use supported Firebase Authentication MFA mechanisms where available.
+
+If MFA is not configured or enforced for an admin:
+
+- Block privileged admin access.
+- Display a clear setup flow.
+- Never silently allow access without MFA.
+
+Do not invent a custom MFA implementation using weak OTP storage.
+
+Document the Firebase Console configuration required to enforce the policy.
+
+Implement step-up authentication or recent reauthentication for sensitive actions such as:
+
+- Changing admin security settings.
+- Suspending critical accounts.
+- Changing payment settings.
+- Bulk moderation.
+- Other high-impact operations.
+
+---
+
+# PHASE E — AUTHORIZATION & IDOR PROTECTION
+
+Review every API endpoint.
+
+Enforce:
+
+- Customer-only access where required.
+- Owner-only access where required.
+- Admin-only access where required.
+- Ownership checks.
+- Resource-level authorization.
+- Role restrictions.
+- Account-status restrictions.
+- Booking access restrictions.
+- Message access restrictions.
+- Property and room access restrictions.
+- Review restrictions.
+- Payment restrictions.
+
+Prevent:
+
+- IDOR.
+- BOLA.
+- Cross-owner access.
+- Cross-customer access.
+- Role escalation.
+- Admin privilege escalation.
+- Unauthorized data exports.
+- Access to suspended accounts.
+- Access to deleted accounts.
+
+Never rely on frontend hiding buttons.
+
+Create automated tests for authorization failures.
+
+---
+
+# PHASE F — API SECURITY
+
+Implement and verify:
+
+- API rate limiting.
+- Separate rate-limit policies for authentication, signup, password reset, search, booking, payment, messaging, uploads and admin endpoints.
+- IP-based and account-based throttling where appropriate.
+- Progressive cooldowns.
+- Request body limits.
+- Query parameter validation.
+- Route parameter validation.
+- Shared validation schemas where appropriate.
+- Strict content-type handling.
+- Safe error responses.
+- Request IDs.
+- Security event logging.
+- Protection against malformed payloads.
+- Protection against excessive pagination.
+- Protection against expensive queries.
+- Protection against mass assignment.
+- Protection against replayed requests where applicable.
+- Idempotency for booking/payment operations.
+
+Return consistent error responses.
+
+Never leak stack traces, secrets, database internals or sensitive user data to clients in production.
+
+---
+
+# PHASE G — CSRF, XSS & BROWSER PROTECTION
+
+Review the current authentication/session architecture before changing anything.
+
+Implement appropriate:
+
+- CSRF protection for cookie-authenticated state-changing requests.
+- SameSite cookies.
+- Secure cookies in production.
+- HttpOnly cookies where applicable.
+- Origin and Referer validation where appropriate.
+- Content Security Policy.
+- XSS prevention.
+- Safe rendering.
+- Input sanitization where required.
+- Clickjacking prevention.
+- MIME sniffing protection.
+- Referrer policy.
+- Permissions policy.
+- HTTPS enforcement.
+- HSTS in production.
+- CORS allowlist.
+
+Do not break existing Firebase Google login, callback flows, or legitimate frontend API calls.
+
+Test CSP in report-only mode first if necessary to prevent accidental breakage, then progressively enforce it.
+
+---
+
+# PHASE H — DATABASE SECURITY
+
+Inspect the real Supabase schema, privileges and RLS policies.
+
+For every table:
+
+- Identify public data.
+- Identify customer-private data.
+- Identify owner-private data.
+- Identify admin-only data.
+- Identify sensitive data.
+- Review SELECT policies.
+- Review INSERT policies.
+- Review UPDATE policies.
+- Review DELETE policies.
+- Review role assumptions.
+- Review ownership restrictions.
+- Review anonymous access.
+- Review authenticated access.
+
+Enable or tighten RLS where appropriate.
+
+Ensure:
+
+- Customers cannot read other customers' private records.
+- Owners cannot read other owners' private records.
+- Owners cannot modify properties owned by others.
+- Customers cannot manipulate booking/payment statuses.
+- Public visitors can only read intentionally public property data.
+- Private messages are private to participants.
+- Private analytics are restricted.
+- Admin data is protected.
+- Admin access is enforced by the server.
+- Supabase service-role key is never exposed to the client.
+
+Remember that service-role database access can bypass RLS.
+
+Therefore, server-side authorization must be explicitly implemented and tested even when RLS is enabled.
+
+Review storage policies for `stayfinder-images`.
+
+Validate image uploads using:
+
+- MIME type.
+- File magic bytes.
+- Maximum size.
+- Supported image formats.
+- Image processing where appropriate.
+- Safe filenames.
+- Safe storage paths.
+- Authorization for upload, replacement and deletion.
+
+Prevent unauthorized storage access and cross-owner image manipulation.
+
+---
+
+# PHASE I — PAYMENT & BOOKING FRAUD PROTECTION
+
+Review the existing payment implementation and provider integration.
+
+Do not assume the client is trustworthy.
+
+Ensure:
+
+- Payment status is verified server-side.
+- Booking totals are calculated server-side.
+- Fees and deposits are calculated server-side.
+- Payment confirmations cannot be forged.
+- Webhooks are authenticated and verified.
+- Webhook signatures are validated when supported.
+- Idempotency is implemented.
+- Duplicate webhook events are handled safely.
+- Refund operations are protected.
+- Booking inventory cannot be oversold.
+- Booking approvals are concurrency-safe.
+- Booking holds expire correctly.
+- Payment-to-booking relationships are validated.
+- Customer ownership of bookings is validated.
+
+Detect suspicious patterns such as:
+
+- Repeated failed payments.
+- Abnormally frequent booking attempts.
+- Duplicate bookings.
+- Repeated cancellations.
+- Suspicious account activity.
+- Booking abuse.
+- Payment discrepancies.
+
+Do not automatically ban users solely based on unverified anomaly signals.
+
+Use risk scoring and review workflows for uncertain cases.
+
+---
+
+# PHASE J — ACCOUNT & ABUSE PROTECTION
+
+Implement appropriate protections for:
+
+- Signup abuse.
+- Email verification abuse.
+- Password reset abuse.
+- Login brute force.
+- Credential stuffing.
+- Spam messaging.
+- Fake property submissions.
+- Fake reviews.
+- Duplicate accounts.
+- Account takeover.
+- Suspicious booking behavior.
+- Upload abuse.
+- Automated scraping.
+- Excessive search requests.
+
+Use:
+
+- Rate limiting.
+- Cooldowns.
+- Risk signals.
+- Moderation.
+- Verification requirements.
+- Account-level throttling.
+- CAPTCHA or bot protection only when justified and configured correctly.
+
+Avoid locking legitimate users out due to false positives.
+
+Provide a safe recovery process.
+
+---
+
+# PHASE K — ADMIN SECURITY & AUDIT LOGGING
+
+Create a tamper-resistant, append-only audit history for sensitive admin actions.
+
+Record:
+
+- Admin identity.
+- Action.
+- Target record.
+- Timestamp.
+- Request ID.
+- Action outcome.
+- Reason where required.
+- Relevant non-sensitive metadata.
+
+Log actions such as:
+
+- User suspension/restoration.
+- Property approval/rejection.
+- Property suspension.
+- Booking interventions.
+- Review moderation.
+- Admin role changes.
+- Security settings changes.
+- Data exports.
+- Payment-related admin actions.
+- Account deletion.
+- Security incident resolution.
+
+Never log:
+
+- Passwords.
+- Firebase tokens.
+- Service-role keys.
+- Payment secrets.
+- Full authentication credentials.
+- Unnecessary sensitive personal data.
+
+Prevent unauthorized modification or deletion of audit logs.
+
+Ensure logs are not accessible to customers or owners.
+
+---
+
+# PHASE L — MONITORING, ALERTS & INCIDENT RESPONSE
+
+Implement structured monitoring for:
+
+- Server errors.
+- Failed authentication.
+- Unauthorized requests.
+- Rate-limit triggers.
+- Database failures.
+- Storage failures.
+- Payment failures.
+- Booking errors.
+- Suspicious behavior.
+- Admin operations.
+- Availability and health.
+- Elevated latency.
+- Unexpected traffic spikes.
+
+Create severity levels:
+
+- Critical.
+- High.
+- Medium.
+- Low.
+- Informational.
+
+Create alert workflows.
+
+Document:
+
+- What triggered the alert.
+- How to investigate.
+- How to contain the incident.
+- How to recover.
+- How to preserve evidence.
+- How to notify affected parties when required.
+
+Do not send sensitive user information through unprotected alert channels.
+
+Integrate external monitoring if credentials and configuration are available. If not, document the exact configuration required.
+
+---
+
+# PHASE M — BACKUPS & DISASTER RECOVERY
+
+Verify the current Supabase backup configuration.
+
+Document:
+
+- Backup frequency.
+- Retention.
+- Recovery point objective.
+- Recovery time objective.
+- Database recovery.
+- Storage recovery.
+- Secrets recovery.
+- Firebase recovery.
+- Render configuration recovery.
+
+Implement backup verification procedures.
+
+Create a restore-test checklist.
+
+Do not claim backups are enabled merely because backup documentation exists.
+
+Do not claim a restore has been tested unless it has actually been executed.
+
+---
+
+# PHASE N — SECURITY TESTING
+
+Implement and execute tests covering:
+
+### Authentication
+
+- Invalid Firebase token.
+- Expired token.
+- Revoked token where supported.
+- Suspended account.
+- Deleted account.
+- Unverified account.
+- Logout.
+- Admin MFA enforcement.
+
+### Authorization
+
+- Anonymous accessing protected routes.
+- Customer accessing owner endpoints.
+- Owner accessing customer-private endpoints.
+- Customer accessing another customer's booking.
+- Owner accessing another owner's property.
+- Customer attempting admin access.
+- Owner attempting admin access.
+- Admin operations without admin privileges.
+
+### API
+
+- Rate-limit enforcement.
+- Validation failures.
+- Malformed requests.
+- Oversized requests.
+- CSRF failures.
+- CORS failures.
+- Unauthorized exports.
+- Injection attempts.
+
+### Booking and Payment
+
+- Duplicate booking.
+- Duplicate payment event.
+- Forged payment status.
+- Inventory conflict.
+- Concurrent booking.
+- Invalid cancellation.
+- Unauthorized refund.
+
+### Storage
+
+- Invalid file type.
+- Spoofed MIME type.
+- Oversized image.
+- Unauthorized upload.
+- Unauthorized deletion.
+- Cross-owner access.
+- Invalid storage path.
+
+### Database
+
+- RLS enforcement.
+- Privilege escalation.
+- Cross-user reads.
+- Cross-owner writes.
+- Unauthorized updates.
+- Admin isolation.
+
+### Admin
+
+- Unauthorized analytics.
+- Unauthorized exports.
+- Unauthorized moderation.
+- Audit-log integrity.
+- MFA enforcement.
+
+Use automated tests and safe test accounts.
+
+Do not run destructive tests against production data.
+
+Do not perform uncontrolled penetration testing against hosting infrastructure or third-party services.
+
+---
+
+# PHASE O — UI & DESIGN QUALITY
+
+Maintain StayFinder's existing design system.
+
+Upgrade Admin analytics to a premium, professional dashboard.
+
+Use:
+
+- Dark/light theme compatibility.
+- Responsive layouts.
+- Modern charts.
+- KPI cards.
+- Trend indicators.
+- Interactive filters.
+- Smooth transitions.
+- Loading skeletons.
+- Empty states.
+- Error states.
+- Responsive tables.
+- Mobile-friendly layouts.
+- Accessible keyboard navigation.
+- Visible focus states.
+- Screen-reader labels.
+- Appropriate contrast.
+
+Security Center should have a professional incident-response visual hierarchy.
+
+Critical alerts must be clearly distinguished from informational events.
+
+Avoid decorative charts with fake values.
+
+All analytics must be real, correctly calculated and sourced from the database or documented event system.
+
+---
+
+# PHASE P — PERFORMANCE & SCALABILITY
+
+Implement:
+
+- Efficient aggregation queries.
+- Pagination.
+- Query limits.
+- Appropriate database indexes.
+- Avoid N+1 queries.
+- Avoid repeated full scans.
+- Server-side analytics calculations.
+- Safe caching where appropriate.
+- Analytics query timeouts or safeguards.
+- Efficient event storage.
+- Event retention policy.
+- Background processing if genuinely needed.
+
+Do not create unnecessary database indexes without examining query patterns.
+
+---
+
+# PHASE Q — PRIVACY & DATA GOVERNANCE
+
+Ensure:
+
+- Consent-aware analytics where applicable.
+- No unnecessary PII in analytics.
+- No passwords, tokens or secrets in analytics.
+- Data retention policy.
+- Error-log retention policy.
+- Security-log retention policy.
+- Account deletion handling.
+- Privacy policy consistency.
+- Data export authorization.
+- Sensitive-data minimization.
+
+Review compliance obligations relevant to operating in India, including applicable privacy requirements, and clearly flag anything requiring legal review.
+
+Do not claim legal compliance without an appropriate review.
+
+---
+
+# PHASE R — DEPLOYMENT & ENVIRONMENT SECURITY
+
+Audit production configuration.
+
+Verify:
+
+- Environment variables.
+- Secrets management.
+- Render deployment configuration.
+- HTTPS.
+- CORS.
+- Firebase authorized domains.
+- Firebase provider settings.
+- Firebase MFA settings.
+- Supabase RLS.
+- Storage policies.
+- Production error handling.
+- Production logging.
+- Health checks.
+- Database connection security.
+- Dependency versions.
+- Vulnerability scanning.
+- Build process.
+- Git secrets scanning.
+
+Never commit credentials.
+
+Never place private credentials inside Vite environment variables that can reach the frontend.
+
+Use only explicitly public Firebase client configuration in the browser, with server credentials protected.
+
+---
+
+# PHASE S — FINAL DELIVERABLES
+
+At the end, provide a detailed completion report.
+
+## 1. Analytics
+
+- All analytics workspaces implemented.
+- Metrics available.
+- Metrics unavailable and why.
+- Event tracking changes.
+- Database changes.
+- Query performance.
+- Export functionality.
+- Test results.
+
+## 2. Security
+
+- Security audit findings.
+- Critical vulnerabilities fixed.
+- High vulnerabilities fixed.
+- Medium and low vulnerabilities addressed.
+- Authentication changes.
+- Authorization changes.
+- RLS changes.
+- API protections.
+- Storage protections.
+- Payment protections.
+- Admin security.
+- Monitoring.
+- Audit logging.
+
+## 3. Testing
+
+Provide actual results for:
+
+- Build.
+- TypeScript.
+- Lint.
+- Unit tests.
+- Integration tests.
+- Security tests.
+- Regression tests.
+- Authorization tests.
+- Mobile responsiveness checks.
+
+Do not report tests as passed if they were not executed.
+
+## 4. Database
+
+For each migration:
+
+- Filename.
+- Purpose.
+- Tables affected.
+- Policies affected.
+- Indexes created.
+- Whether additive.
+- Whether it has been applied.
+- Verification results.
+
+Never imply a migration was applied to Supabase unless it was actually executed and verified.
+
+## 5. Production Readiness
+
+Use these classifications:
+
+- PASS — implemented and verified.
+- PARTIAL — implemented but not fully verified or externally configured.
+- FAIL — missing or broken.
+- NOT CONFIGURED — requires an external service/dashboard action.
+- NOT APPLICABLE — does not apply.
+
+Create a prioritized list of remaining tasks.
+
+## 6. Final objective
+
+Deliver a secure, maintainable, scalable StayFinder marketplace with:
+
+- Advanced real-time business analytics.
+- Intelligent admin decision support.
+- Security monitoring.
+- Fraud and abuse detection.
+- Strong authentication.
+- Mandatory admin MFA.
+- Secure authorization.
+- Protected APIs.
+- Database and storage security.
+- Payment and booking integrity.
+- Audit trails.
+- Monitoring.
+- Backup and recovery.
+- Privacy protections.
+- Responsive and accessible Admin Dashboard.
+
+Do not stop after generating a plan.
+
+Implement the improvements in safe phases, verify each phase, and preserve all existing StayFinder functionality.
+
+If a feature requires external credentials, paid services, Firebase Console configuration, Supabase Dashboard configuration, or Render configuration, implement the code portion safely and provide exact instructions for the remaining configuration.

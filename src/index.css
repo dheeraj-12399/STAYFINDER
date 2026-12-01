@@ -134,3 +134,29 @@
     scroll-behavior: auto;
   }
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  header,
+  nav,
+  aside,
+  .sf-print-hide {
+    display: none !important;
+  }
+  .sf-glass,
+  .sf-glass-glow {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+  .sf-glass *,
+  .sf-glass-glow * {
+    color: #0f172a !important;
+  }
+}
+

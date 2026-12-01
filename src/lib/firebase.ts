@@ -1,5 +1,25 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import {
+  EmailAuthProvider,
+  GoogleAuthProvider,
+  TotpMultiFactorGenerator,
+  applyActionCode,
+  confirmPasswordReset,
+  getAuth,
+  getMultiFactorResolver,
+  multiFactor,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
+  reload,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  validatePassword,
+  verifyPasswordResetCode,
+  type AuthCredential,
+  type MultiFactorResolver,
+  type PasswordValidationStatus,
+  type TotpSecret,
+} from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -8,6 +28,27 @@ const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const googleAuthProvider = new GoogleAuthProvider();
 googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
+
+export {
+  EmailAuthProvider,
+  GoogleAuthProvider,
+  TotpMultiFactorGenerator,
+  applyActionCode,
+  confirmPasswordReset,
+  getMultiFactorResolver,
+  multiFactor,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
+  reload,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  validatePassword,
+  verifyPasswordResetCode,
+  type AuthCredential,
+  type MultiFactorResolver,
+  type PasswordValidationStatus,
+  type TotpSecret,
+};
 
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 
@@ -75,5 +116,3 @@ export async function testFirestoreConnection(): Promise<boolean> {
     return true;
   }
 }
-
-void testFirestoreConnection();

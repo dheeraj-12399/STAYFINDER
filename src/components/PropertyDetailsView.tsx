@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -21,13 +21,25 @@ import type {
   RoomInventory,
   UserProfile,
 } from '../types/stayfinder';
-import { apiRequest, formatINR } from '../lib/api';
-import {
-  fetchPropertyDetailsFromFirestore,
-  isFirebaseSessionActive,
-  sendMessageInFirestore,
-  submitReviewInFirestore,
-} from '../lib/firestoreDb';
+import { apiRequest, formatINR, formatShortDate } from '../lib/api';
+
+interface QuoteSummary {
+  billingUnit: 'night' | 'month';
+  nights: number;
+  durationUnits: number;
+  quantity: number;
+  guests: number;
+  unitPrice: number;
+  originalUnitPrice: number;
+  discountPerUnit: number;
+  baseAmount: number;
+  serviceFee: number;
+  gstAmount: number;
+  depositAmount: number;
+  totalAmount: number;
+  availableUnits: number;
+  isAvailableForDates: boolean;
+}
 
 interface PropertyDetailsViewProps {
   property: Property;
@@ -36,6 +48,7 @@ interface PropertyDetailsViewProps {
   initialCheckIn: string;
   initialCheckOut: string;
   initialGuests: number;
+  initialQuantity?: number;
   onBack: () => void;
   onToggleFavorite: (id: string) => void;
   onShare: (p: Property) => void;
@@ -45,19 +58,30 @@ interface PropertyDetailsViewProps {
     checkIn: string,
     checkOut: string,
     guests: number,
-    stayUnits: number
+    stayUnits: number,
+    quantity: number,
+    quote: QuoteSummary | null
   ) => void;
   onOpenAuth: (role?: 'customer' | 'owner') => void;
   onNotifyToast: (msg: string) => void;
 }
 
+function addDaysIso(baseDate: string, days: number): string {
+  const ms = Date.parse(`${baseDate}T00:00:00Z`);
+  if (Number.isNaN(ms)) {
+    return new Date(Date.now() + days * 86400000).toISOString().split('T')[0];
+  }
+  return new Date(ms + days * 86400000).toISOString().split('T')[0];
+}
+
 export function PropertyDetailsView({
-  property,
+  property: initialProperty,
   user,
   isFavorite,
   initialCheckIn,
   initialCheckOut,
   initialGuests,
+  initialQuantity = 1,
   onBack,
   onToggleFavorite,
   onShare,
@@ -65,23 +89,35 @@ export function PropertyDetailsView({
   onOpenAuth,
   onNotifyToast,
 }: PropertyDetailsViewProps) {
+  const [property, setProperty] = useState<Property>(initialProperty);
   const [activeImage, setActiveImage] = useState(0);
   const [reviews, setReviews] = useState<PropertyReview[]>([]);
-  const [loadingReviews, setLoadingReviews] = useState(true);
-  const [selectedRoomId, setSelectedRoomId] = useState(property.rooms[0]?.id || '');
-  const [checkIn, setCheckIn] = useState(
-    initialCheckIn || new Date(Date.now() + 86400000).toISOString().split('T')[0]
+  const [loadingDetails, setLoadingDetails] = useState(true);
+  const [detailsError, setDetailsError] = useState<string | null>(null);
+
+  const defaultCheckIn = useMemo(
+    () => initialCheckIn || new Date(Date.now() + 86400000).toISOString().split('T')[0],
+    [initialCheckIn]
   );
-  const [checkOut, setCheckOut] = useState(
-    initialCheckOut ||
-      new Date(
-        Date.now() + (property.billingUnit === 'month' ? 31 : 4) * 86400000
-      )
-        .toISOString()
-        .split('T')[0]
+  const defaultCheckOut = useMemo(
+    () =>
+      initialCheckOut ||
+      addDaysIso(defaultCheckIn, initialProperty.billingUnit === 'month' ? 30 : 3),
+    [initialCheckOut, defaultCheckIn, initialProperty.billingUnit]
   );
-  const [guests, setGuests] = useState(Math.min(initialGuests || 1, property.maxGuests));
-  const [stayUnits, setStayUnits] = useState(1);
+
+  const [selectedRoomId, setSelectedRoomId] = useState(initialProperty.rooms[0]?.id || '');
+  const [checkIn, setCheckIn] = useState(defaultCheckIn);
+  const [checkOut, setCheckOut] = useState(defaultCheckOut);
+  const [guests, setGuests] = useState(
+    Math.min(Math.max(1, initialGuests || 1), Math.max(1, initialProperty.maxGuests))
+  );
+  const [quantity, setQuantity] = useState(Math.max(1, initialQuantity || 1));
+
+  // Authoritative server availability & quote
+  const [quote, setQuote] = useState<QuoteSummary | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
 
   // Messaging owner
   const [messageOpen, setMessageOpen] = useState(false);
@@ -91,43 +127,120 @@ export function PropertyDetailsView({
   // Review submission
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
+  const [reviewError, setReviewError] = useState<string | null>(null);
   const [submittingReview, setSubmittingReview] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    setActiveImage(0);
-    setSelectedRoomId(property.rooms[0]?.id || '');
-    setLoadingReviews(true);
-
-    (async () => {
-      try {
-        const fsDetails = await fetchPropertyDetailsFromFirestore(property.id);
-        if (fsDetails && active) {
-          setReviews(fsDetails.reviews);
-          return;
-        }
-        const res = await apiRequest<{ property: Property; reviews: PropertyReview[] }>(
-          `/api/properties/${property.id}`
-        );
-        if (active) setReviews(res.reviews);
-      } catch {
-        if (active) setReviews([]);
-      } finally {
-        if (active) setLoadingReviews(false);
+  const loadPropertyDetails = async (targetId: string, inDate?: string, outDate?: string) => {
+    setLoadingDetails(true);
+    setDetailsError(null);
+    try {
+      const qs = new URLSearchParams();
+      if (inDate && outDate && outDate > inDate) {
+        qs.set('checkIn', inDate);
+        qs.set('checkOut', outDate);
       }
-    })();
+      const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+      const res = await apiRequest<{ property: Property; reviews: PropertyReview[] }>(
+        `/api/properties/${targetId}${queryStr}`
+      );
+      setProperty(res.property);
+      setReviews(res.reviews);
+      setSelectedRoomId((prev) =>
+        res.property.rooms.some((r) => r.id === prev) ? prev : res.property.rooms[0]?.id || ''
+      );
+    } catch (err) {
+      setDetailsError(
+        err instanceof Error ? err.message : 'Unable to load property details from Supabase.'
+      );
+    } finally {
+      setLoadingDetails(false);
+    }
+  };
 
-    return () => {
-      active = false;
-    };
-  }, [property.id, property.rooms]);
+  useEffect(() => {
+    setProperty(initialProperty);
+    setActiveImage(0);
+    setSelectedRoomId(initialProperty.rooms[0]?.id || '');
+    void loadPropertyDetails(initialProperty.id, checkIn, checkOut);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialProperty.id]);
 
   const selectedRoom =
     property.rooms.find((r) => r.id === selectedRoomId) || property.rooms[0];
 
-  const basePrice = (selectedRoom?.price || property.price) * stayUnits;
-  const serviceFee = Math.round(basePrice * 0.03);
-  const deposit = property.billingUnit === 'month' ? property.securityDeposit : 0;
+  // Fetch authoritative server quote & availability whenever dates/room/guests/quantity change
+  useEffect(() => {
+    if (!selectedRoom || !checkIn || !checkOut) return;
+    if (checkOut <= checkIn) {
+      setQuote(null);
+      setQuoteError('Check-out date must be after check-in date.');
+      return;
+    }
+
+    let active = true;
+    setQuoteLoading(true);
+    setQuoteError(null);
+
+    apiRequest<{ quote: QuoteSummary }>('/api/bookings/quote', {
+      method: 'POST',
+      body: JSON.stringify({
+        propertyId: property.id,
+        roomId: selectedRoom.id,
+        checkIn,
+        checkOut,
+        guests,
+        quantity,
+      }),
+    })
+      .then((res) => {
+        if (active) setQuote(res.quote);
+      })
+      .catch((err) => {
+        if (active) {
+          setQuote(null);
+          setQuoteError(err instanceof Error ? err.message : 'Unable to check availability.');
+        }
+      })
+      .finally(() => {
+        if (active) setQuoteLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [property.id, selectedRoom, checkIn, checkOut, guests, quantity]);
+
+  const computedStayUnits = useMemo(() => {
+    if (quote) return quote.durationUnits;
+    const inMs = Date.parse(`${checkIn}T00:00:00Z`);
+    const outMs = Date.parse(`${checkOut}T00:00:00Z`);
+    const nights =
+      !Number.isNaN(inMs) && !Number.isNaN(outMs) && outMs > inMs
+        ? Math.max(1, Math.round((outMs - inMs) / 86400000))
+        : 1;
+    return (selectedRoom?.billingUnit || property.billingUnit) === 'month'
+      ? Math.max(1, Math.round(nights / 30))
+      : nights;
+  }, [quote, checkIn, checkOut, selectedRoom?.billingUnit, property.billingUnit]);
+
+  const activeBillingUnit = selectedRoom?.billingUnit || property.billingUnit;
+  const fallbackBase = (selectedRoom?.price || property.price) * computedStayUnits * quantity;
+  const fallbackServiceFee = Math.round(fallbackBase * 0.03);
+  const fallbackGst = Math.round(fallbackServiceFee * 0.18);
+  const fallbackDeposit =
+    activeBillingUnit === 'month' ? property.securityDeposit * quantity : 0;
+
+  const displayBase = quote ? quote.baseAmount : fallbackBase;
+  const displayServiceFee = quote ? quote.serviceFee : fallbackServiceFee;
+  const displayGst = quote ? quote.gstAmount : fallbackGst;
+  const displayDeposit = quote ? quote.depositAmount : fallbackDeposit;
+  const displayTotal = quote
+    ? quote.totalAmount
+    : fallbackBase + fallbackServiceFee + fallbackGst + fallbackDeposit;
+  const displayAvailableUnits = quote
+    ? quote.availableUnits
+    : selectedRoom?.availableUnits || 0;
+  const maxGuestsAllowed = (selectedRoom?.maxGuests || property.maxGuests) * quantity;
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,23 +251,13 @@ export function PropertyDetailsView({
     if (!messageText.trim()) return;
     setSendingMsg(true);
     try {
-      if (isFirebaseSessionActive()) {
-        await sendMessageInFirestore({
-          sender: user,
+      await apiRequest('/api/messages', {
+        method: 'POST',
+        body: JSON.stringify({
           propertyId: property.id,
-          ownerId: property.ownerId,
-          customerId: user.id,
           text: messageText.trim(),
-        });
-      } else {
-        await apiRequest('/api/messages', {
-          method: 'POST',
-          body: JSON.stringify({
-            propertyId: property.id,
-            text: messageText.trim(),
-          }),
-        });
-      }
+        }),
+      });
       setMessageText('');
       setMessageOpen(false);
       onNotifyToast(`Message sent to ${property.ownerName}. View replies in Account -> Messages.`);
@@ -167,34 +270,39 @@ export function PropertyDetailsView({
 
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingReview) return;
     if (!user) {
       onOpenAuth('customer');
       return;
     }
+    const trimmed = reviewComment.trim();
+    if (trimmed.length < 8) {
+      setReviewError('Please write at least 8 characters describing your stay.');
+      return;
+    }
+    setReviewError(null);
     setSubmittingReview(true);
     try {
-      if (isFirebaseSessionActive()) {
-        const review = await submitReviewInFirestore({
-          user,
-          property,
-          rating: reviewRating,
-          comment: reviewComment,
-        });
-        setReviews((prev) => [review, ...prev]);
-      } else {
-        const res = await apiRequest<{ review: PropertyReview }>(
-          `/api/properties/${property.id}/reviews`,
-          {
-            method: 'POST',
-            body: JSON.stringify({ rating: reviewRating, comment: reviewComment }),
-          }
-        );
-        setReviews((prev) => [res.review, ...prev]);
-      }
+      const res = await apiRequest<{
+        review: PropertyReview;
+        averageRating: number;
+        reviewCount: number;
+      }>(`/api/properties/${property.id}/reviews`, {
+        method: 'POST',
+        body: JSON.stringify({ rating: reviewRating, comment: trimmed }),
+      });
+      setReviews((prev) => [res.review, ...prev]);
+      setProperty((prev) => ({
+        ...prev,
+        rating: res.averageRating,
+        reviewCount: res.reviewCount,
+      }));
       setReviewComment('');
       onNotifyToast('Thank you! Your verified stay review has been published.');
     } catch (err) {
-      onNotifyToast(err instanceof Error ? err.message : 'Could not post review.');
+      const msg = err instanceof Error ? err.message : 'Could not post review.';
+      setReviewError(msg);
+      onNotifyToast(msg);
     } finally {
       setSubmittingReview(false);
     }
@@ -236,6 +344,19 @@ export function PropertyDetailsView({
           </button>
         </div>
       </div>
+
+      {detailsError && (
+        <div className="mb-5 sf-glass rounded-2xl p-4 border border-rose-400/40 flex items-center justify-between gap-3">
+          <span className="text-xs text-rose-200">{detailsError}</span>
+          <button
+            type="button"
+            onClick={() => loadPropertyDetails(property.id, checkIn, checkOut)}
+            className="rounded-xl bg-rose-500/20 px-3 py-1.5 text-xs font-semibold text-white"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Large Photo Gallery */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-6">
@@ -401,7 +522,8 @@ export function PropertyDetailsView({
             <div className="space-y-3">
               {property.rooms.map((room) => {
                 const isSelected = room.id === selectedRoom?.id;
-                const soldOut = room.availableUnits <= 0;
+                const roomAvail = isSelected && quote ? quote.availableUnits : room.availableUnits;
+                const soldOut = roomAvail <= 0;
                 return (
                   <button
                     key={room.id}
@@ -409,9 +531,9 @@ export function PropertyDetailsView({
                     disabled={soldOut}
                     onClick={() => {
                       setSelectedRoomId(room.id);
-                      setGuests((g) => Math.min(g, room.maxGuests));
+                      setGuests((g) => Math.min(g, room.maxGuests * quantity));
                     }}
-                    className={`w-full text-left rounded-2xl border p-4 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    className={`w-full text-left rounded-2xl border p-4 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                       soldOut
                         ? 'border-white/10 bg-white/5 opacity-50 cursor-not-allowed'
                         : isSelected
@@ -419,28 +541,55 @@ export function PropertyDetailsView({
                           : 'border-white/15 bg-[#03102B]/60 hover:border-cyan-400/50'
                     }`}
                   >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-display text-base font-bold text-white">
-                          {room.title}
-                        </span>
-                        {isSelected && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-300">
-                            <Check className="h-3.5 w-3.5" /> Selected
+                    <div className="flex items-start gap-3 min-w-0">
+                      {room.images && room.images.length > 0 && (
+                        <img
+                          src={room.images[0]}
+                          alt={room.title}
+                          referrerPolicy="no-referrer"
+                          className="h-16 w-20 rounded-xl object-cover shrink-0 border border-white/15"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-display text-base font-bold text-white">
+                            {room.title}
                           </span>
+                          {room.roomType && (
+                            <span className="text-[11px] text-cyan-200/80">· {room.roomType}</span>
+                          )}
+                          {isSelected && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-300">
+                              <Check className="h-3.5 w-3.5" /> Selected
+                            </span>
+                          )}
+                        </div>
+                        {room.description && (
+                          <p className="mt-1 text-xs text-[#B9C9E5] line-clamp-2">
+                            {room.description}
+                          </p>
                         )}
-                      </div>
-                      <div className="mt-1 text-xs text-[#9BB5DB]">
-                        {room.occupancyLabel} ·{' '}
-                        <span className="text-emerald-300 tabular-nums">
-                          {room.availableUnits} of {room.totalUnits} available
-                        </span>
-                      </div>
-                      <div className="mt-2 text-[11px] text-[#B9C9E5]">
-                        {room.highlights.join(' · ')}
+                        <div className="mt-1 text-xs text-[#9BB5DB]">
+                          {room.occupancyLabel} ·{' '}
+                          <span
+                            className={`tabular-nums ${
+                              roomAvail > 0 ? 'text-emerald-300' : 'text-rose-300'
+                            }`}
+                          >
+                            {roomAvail} of {room.totalUnits} available
+                          </span>
+                        </div>
+                        <div className="mt-1.5 text-[11px] text-[#B9C9E5]">
+                          {room.highlights.join(' · ')}
+                        </div>
                       </div>
                     </div>
                     <div className="sm:text-right shrink-0">
+                      {room.originalPrice && room.originalPrice > room.price && (
+                        <div className="text-xs text-slate-400 line-through tabular-nums">
+                          {formatINR(room.originalPrice)}
+                        </div>
+                      )}
                       <div className="font-display text-lg font-bold text-white tabular-nums">
                         {formatINR(room.price)}
                         <span className="text-xs font-normal text-[#9BB5DB]">
@@ -460,30 +609,40 @@ export function PropertyDetailsView({
               <h2 className="font-display text-base font-bold text-white mb-3">
                 Included Amenities
               </h2>
-              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {property.amenities.map((a) => (
-                  <li key={a} className="flex items-center gap-2 text-xs text-[#D0DDF5]">
-                    <Check className="h-3.5 w-3.5 text-[#00D9FF] shrink-0" />
-                    <span>{a}</span>
-                  </li>
-                ))}
-              </ul>
+              {property.amenities.length === 0 ? (
+                <p className="text-xs text-[#9BB5DB]">Standard property amenities included.</p>
+              ) : (
+                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {property.amenities.map((a) => (
+                    <li key={a} className="flex items-center gap-2 text-xs text-[#D0DDF5]">
+                      <Check className="h-3.5 w-3.5 text-[#00D9FF] shrink-0" />
+                      <span>{a}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
 
             <div className="sf-glass rounded-3xl p-6">
               <h2 className="font-display text-base font-bold text-white mb-3">
                 House Rules &amp; Policies
               </h2>
-              <ul className="space-y-2 text-xs text-[#B9C9E5]">
-                {property.rules.map((r) => (
-                  <li key={r}>• {r}</li>
-                ))}
-                {property.policies.map((p) => (
-                  <li key={p} className="text-cyan-200">
-                    • {p}
-                  </li>
-                ))}
-              </ul>
+              {property.rules.length === 0 && property.policies.length === 0 ? (
+                <p className="text-xs text-[#9BB5DB]">
+                  Government ID required at check-in. Standard cancellation rules apply.
+                </p>
+              ) : (
+                <ul className="space-y-2 text-xs text-[#B9C9E5]">
+                  {property.rules.map((r) => (
+                    <li key={r}>• {r}</li>
+                  ))}
+                  {property.policies.map((p) => (
+                    <li key={p} className="text-cyan-200">
+                      • {p}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
 
@@ -531,10 +690,10 @@ export function PropertyDetailsView({
               </div>
             </div>
 
-            {loadingReviews ? (
+            {loadingDetails ? (
               <div className="h-20 rounded-2xl bg-white/5 animate-pulse" />
             ) : reviews.length === 0 ? (
-              <p className="text-xs text-[#9BB5DB]">
+              <p className="text-xs text-[#9BB5DB] mb-4">
                 No reviews published yet for this property.
               </p>
             ) : (
@@ -547,8 +706,13 @@ export function PropertyDetailsView({
                     <div className="flex items-center justify-between gap-2">
                       <div className="text-xs font-semibold text-white">
                         {rev.authorName}
-                        <span className="ml-2 text-[11px] font-normal text-emerald-300">
-                          · Verified Stay
+                        {rev.verifiedStay && (
+                          <span className="ml-2 text-[11px] font-normal text-emerald-300">
+                            · Verified Stay
+                          </span>
+                        )}
+                        <span className="ml-2 text-[11px] font-normal text-[#9BB5DB]">
+                          · {formatShortDate(rev.createdAt)}
                         </span>
                       </div>
                       <div className="text-xs font-semibold text-amber-300 tabular-nums">
@@ -569,7 +733,7 @@ export function PropertyDetailsView({
               className="border-t border-white/10 pt-4 space-y-3"
             >
               <div className="text-xs font-semibold text-cyan-200">
-                Leave a review (requires confirmed stay)
+                Leave a review (requires confirmed or completed stay)
               </div>
               <div className="flex items-center gap-2">
                 {[1, 2, 3, 4, 5].map((star) => (
@@ -589,22 +753,36 @@ export function PropertyDetailsView({
                   </button>
                 ))}
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
                   value={reviewComment}
-                  onChange={(e) => setReviewComment(e.target.value)}
-                  placeholder="Share your stay experience..."
+                  onChange={(e) => {
+                    setReviewComment(e.target.value);
+                    if (reviewError) setReviewError(null);
+                  }}
+                  aria-invalid={Boolean(reviewError)}
+                  placeholder="Share your stay experience (min 8 characters)..."
                   className="flex-1 rounded-xl border border-white/15 bg-[#03102B] px-3 py-2 text-xs text-white focus:border-cyan-300 focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={submittingReview}
-                  className="rounded-xl border border-cyan-400/45 bg-cyan-500/15 px-4 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25"
+                  className="rounded-xl border border-cyan-400/45 bg-cyan-500/15 px-4 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-60"
                 >
                   {submittingReview ? 'Posting...' : 'Post Review'}
                 </button>
               </div>
+              {reviewError && (
+                <p role="alert" className="text-xs text-rose-300">
+                  {reviewError}
+                </p>
+              )}
+              {user && !user.emailVerified && (
+                <p className="text-[11px] text-amber-200/90">
+                  Verify your email in Profile &rarr; Account Security before publishing reviews.
+                </p>
+              )}
             </form>
           </div>
         </div>
@@ -616,15 +794,19 @@ export function PropertyDetailsView({
               <div className="font-display text-2xl font-bold text-white tabular-nums">
                 {formatINR(selectedRoom?.price || property.price)}
                 <span className="text-xs font-normal text-[#9BB5DB]">
-                  /{property.billingUnit}
+                  /{activeBillingUnit}
                 </span>
               </div>
               <div className="text-[11px] text-cyan-300 mt-0.5">
                 {selectedRoom?.title}
               </div>
             </div>
-            <div className="text-xs font-semibold text-emerald-300 tabular-nums">
-              {selectedRoom?.availableUnits || 0} left
+            <div
+              className={`text-xs font-semibold tabular-nums ${
+                displayAvailableUnits > 0 ? 'text-emerald-300' : 'text-rose-300'
+              }`}
+            >
+              {quoteLoading ? 'Checking...' : `${displayAvailableUnits} left for dates`}
             </div>
           </div>
 
@@ -637,7 +819,13 @@ export function PropertyDetailsView({
                 type="date"
                 value={checkIn}
                 min={new Date().toISOString().split('T')[0]}
-                onChange={(e) => setCheckIn(e.target.value)}
+                onChange={(e) => {
+                  const nextIn = e.target.value;
+                  setCheckIn(nextIn);
+                  if (checkOut && nextIn && checkOut <= nextIn) {
+                    setCheckOut(addDaysIso(nextIn, activeBillingUnit === 'month' ? 30 : 1));
+                  }
+                }}
                 className="mt-1 w-full rounded-xl border border-cyan-400/30 bg-[#03102B] px-2.5 py-2 text-xs text-white"
               />
             </label>
@@ -648,7 +836,7 @@ export function PropertyDetailsView({
               <input
                 type="date"
                 value={checkOut}
-                min={checkIn}
+                min={addDaysIso(checkIn, 1)}
                 onChange={(e) => setCheckOut(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-cyan-400/30 bg-[#03102B] px-2.5 py-2 text-xs text-white"
               />
@@ -661,11 +849,11 @@ export function PropertyDetailsView({
                 <Users className="h-3 w-3 text-cyan-300" /> Guests
               </span>
               <select
-                value={guests}
+                value={Math.min(guests, maxGuestsAllowed)}
                 onChange={(e) => setGuests(Number(e.target.value))}
                 className="mt-1 w-full rounded-xl border border-cyan-400/30 bg-[#03102B] px-2.5 py-2 text-xs text-white"
               >
-                {Array.from({ length: selectedRoom?.maxGuests || property.maxGuests }, (_, i) => i + 1).map(
+                {Array.from({ length: Math.max(1, maxGuestsAllowed) }, (_, i) => i + 1).map(
                   (num) => (
                     <option key={num} value={num}>
                       {num} {num === 1 ? 'Guest' : 'Guests'}
@@ -676,62 +864,96 @@ export function PropertyDetailsView({
             </label>
 
             <label className="block">
-              <span className="text-[11px] text-[#A2BBE0]">
-                Duration ({property.billingUnit === 'month' ? 'Months' : 'Nights'})
-              </span>
+              <span className="text-[11px] text-[#A2BBE0]">Rooms / Units</span>
               <select
-                value={stayUnits}
-                onChange={(e) => setStayUnits(Number(e.target.value))}
+                value={quantity}
+                onChange={(e) => setQuantity(Number(e.target.value))}
                 className="mt-1 w-full rounded-xl border border-cyan-400/30 bg-[#03102B] px-2.5 py-2 text-xs text-white"
               >
-                {[1, 2, 3, 4, 5, 6].map((u) => (
+                {Array.from(
+                  { length: Math.max(1, selectedRoom?.totalUnits || 1) },
+                  (_, i) => i + 1
+                ).map((u) => (
                   <option key={u} value={u}>
-                    {u} {property.billingUnit === 'month' ? (u === 1 ? 'Month' : 'Months') : u === 1 ? 'Night' : 'Nights'}
+                    {u} {u === 1 ? 'Unit' : 'Units'}
                   </option>
                 ))}
               </select>
             </label>
           </div>
 
-          {/* Transparent Price Breakdown */}
+          {quoteError && (
+            <div className="rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
+              {quoteError}
+            </div>
+          )}
+
+          {/* Transparent Server-Calculated Price Breakdown */}
           <div className="rounded-2xl border border-white/10 bg-[#03102B]/70 p-3.5 space-y-2 text-xs">
             <div className="flex justify-between text-[#B9C9E5]">
               <span>
-                {formatINR(selectedRoom?.price || property.price)} × {stayUnits}{' '}
-                {property.billingUnit}
+                {formatINR(selectedRoom?.price || property.price)} × {computedStayUnits}{' '}
+                {activeBillingUnit}
+                {computedStayUnits > 1 ? 's' : ''} × {quantity} {quantity > 1 ? 'units' : 'unit'}
               </span>
-              <span className="tabular-nums text-white">{formatINR(basePrice)}</span>
+              <span className="tabular-nums text-white">{formatINR(displayBase)}</span>
             </div>
+            {quote && quote.discountPerUnit > 0 && (
+              <div className="flex justify-between text-emerald-300">
+                <span>Room Discount Applied</span>
+                <span className="tabular-nums">
+                  −{formatINR(quote.discountPerUnit * quote.durationUnits * quote.quantity)}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between text-[#B9C9E5]">
               <span>Platform &amp; Verification Fee (3%)</span>
-              <span className="tabular-nums text-white">{formatINR(serviceFee)}</span>
+              <span className="tabular-nums text-white">{formatINR(displayServiceFee)}</span>
             </div>
-            {deposit > 0 && (
+            <div className="flex justify-between text-[#B9C9E5]">
+              <span>GST on Service Fee (18%)</span>
+              <span className="tabular-nums text-white">{formatINR(displayGst)}</span>
+            </div>
+            {displayDeposit > 0 && (
               <div className="flex justify-between text-[#B9C9E5]">
                 <span>Refundable Security Deposit</span>
-                <span className="tabular-nums text-white">{formatINR(deposit)}</span>
+                <span className="tabular-nums text-white">{formatINR(displayDeposit)}</span>
               </div>
             )}
             <div className="border-t border-white/10 pt-2 flex justify-between font-bold text-white">
               <span>Estimated Total</span>
-              <span className="tabular-nums text-cyan-300">
-                {formatINR(basePrice + serviceFee + Math.round(serviceFee * 0.18) + deposit)}
-              </span>
+              <span className="tabular-nums text-cyan-300">{formatINR(displayTotal)}</span>
             </div>
           </div>
 
           <button
             type="button"
-            disabled={!selectedRoom || selectedRoom.availableUnits <= 0}
+            disabled={
+              !selectedRoom ||
+              quoteLoading ||
+              Boolean(quoteError) ||
+              (quote ? !quote.isAvailableForDates : displayAvailableUnits < quantity)
+            }
             onClick={() => {
               if (!selectedRoom) return;
-              onStartBooking(property, selectedRoom, checkIn, checkOut, guests, stayUnits);
+              onStartBooking(
+                property,
+                selectedRoom,
+                checkIn,
+                checkOut,
+                Math.min(guests, maxGuestsAllowed),
+                computedStayUnits,
+                quantity,
+                quote
+              );
             }}
             className="w-full sf-cta-gradient rounded-2xl py-3.5 text-sm font-semibold text-white transition-all active:scale-[0.98] disabled:opacity-50"
           >
-            {property.bookingMode === 'instant'
-              ? 'Hold & Book Instantly'
-              : 'Request Owner Approval'}
+            {displayAvailableUnits < quantity
+              ? 'Not Enough Units for Selected Dates'
+              : property.bookingMode === 'instant'
+                ? 'Hold & Book Instantly'
+                : 'Request Owner Approval'}
           </button>
 
           <p className="text-[11px] text-center text-[#9BB5DB]">

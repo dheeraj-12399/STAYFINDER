@@ -1,0 +1,1907 @@
+# STAYFINDER — COMPLETE REAL-WORLD MARKETPLACE UPGRADE
+
+## MASTER IMPLEMENTATION PROMPT
+
+You are working on my existing project **StayFinder**, a real accommodation marketplace. Your task is to upgrade the existing application into a complete, production-oriented platform by implementing all missing features discussed below.
+
+This is an existing project. **Do not rebuild it from scratch. Do not replace the existing architecture. Do not remove existing functionality that is working.**
+
+I want a real, functional application—not a UI demo, mockup, prototype, or fake dashboard.
+
+---
+
+# 1. EXISTING PROJECT ARCHITECTURE
+
+Preserve the current architecture and integrate with it.
+
+- Frontend: React + TypeScript + Vite + Tailwind CSS
+- Backend: Node.js + Express + TypeScript
+- Database: Supabase PostgreSQL
+- Storage: Supabase Storage
+- Storage bucket: `stayfinder-images`
+- Authentication: Firebase Authentication
+- Backend authentication: Firebase Admin token verification
+- Hosting: Render
+- Existing customer marketplace
+- Existing owner portal
+- Existing admin dashboard
+- Existing property management
+- Existing booking engine and database
+- Existing notifications, messaging, analytics and security systems where implemented
+
+The application is designed for accommodation discovery and booking in Visakhapatnam (Vizag), India.
+
+Existing accommodation categories include:
+
+- PGs
+- Hostels
+- Rooms
+- Shared rooms
+- Flats
+- Apartments
+- Studio apartments
+- Co-living spaces
+- Guest houses
+- Short stays
+
+Neighborhoods include:
+
+- MVP Colony
+- Madhurawada
+- Rushikonda
+- Gajuwaka
+- Seethammadhara
+- Dwaraka Nagar
+- Akkayyapalem
+- Beach Road
+
+Maintain the existing dark navy, electric blue/cyan, premium futuristic design language, responsive layouts, glassmorphism and visual animations where appropriate.
+
+---
+
+# 2. IMPORTANT IMPLEMENTATION RULES
+
+1. Audit the existing project before making changes.
+2. Do not recreate existing working features.
+3. Reuse existing tables, services, APIs, components and utilities wherever possible.
+4. Supabase PostgreSQL is the authoritative data source.
+5. Do not use mock data, fake metrics, hardcoded booking data or simulated backend operations.
+6. Never use localStorage, JSON files or frontend state as a replacement for real database persistence.
+7. All sensitive business logic must run on the backend.
+8. All protected endpoints must authenticate and authorize users.
+9. Verify ownership and roles on every protected resource.
+10. Prevent IDOR/BOLA attacks and cross-user access.
+11. Validate all request parameters, bodies, uploaded files and database inputs.
+12. Implement safe, additive database migrations only.
+13. Never drop tables, delete existing data, reset the database or perform destructive migrations without my explicit approval.
+14. Never expose Firebase Admin credentials, Supabase service-role keys, API secrets or private environment variables in frontend code.
+15. Do not mark features complete without testing them.
+16. Do not create buttons that do nothing.
+17. Do not show fake success messages.
+18. Do not silently fail.
+19. Every new feature must include loading, error, empty and success states where applicable.
+20. Preserve existing customer, owner and admin access controls.
+21. Do not claim that an external service is configured when it is not.
+22. When a feature requires credentials or an external service, implement its integration structure safely and document exactly what remains to be configured.
+23. Use transactions, database constraints and concurrency-safe operations for booking and inventory operations.
+24. Keep the application maintainable, modular and scalable.
+25. Avoid unnecessary dependencies and unnecessary database schema changes.
+
+---
+
+# 3. FIRST — PERFORM A COMPLETE PROJECT AUDIT
+
+Before changing code, inspect the entire existing project.
+
+Inspect:
+
+- Frontend pages
+- Components
+- Routes
+- API clients
+- Backend routes
+- Backend services
+- Middleware
+- Authentication
+- Authorization
+- Supabase integration
+- Firebase integration
+- Database tables
+- Foreign keys
+- Indexes
+- RLS policies
+- Storage policies
+- Booking system
+- Inventory
+- Owner portal
+- Admin dashboard
+- Notifications
+- Messaging
+- Analytics
+- Security
+- Tests
+- Deployment configuration
+- Environment variables
+- Mobile responsiveness
+
+Classify every feature as:
+
+- REAL & VERIFIED
+- REAL BUT NOT FULLY VERIFIED
+- PARTIALLY IMPLEMENTED
+- UI ONLY
+- MOCK/FAKE
+- BROKEN
+- NOT IMPLEMENTED
+- EXTERNAL CONFIGURATION REQUIRED
+
+For each feature, identify:
+
+- Current implementation
+- Relevant frontend files
+- Relevant backend files
+- API endpoints
+- Database tables
+- Whether actual Supabase data is used
+- Authentication requirements
+- Authorization requirements
+- Existing tests
+- Missing functionality
+- Problems
+- Dependencies
+- Implementation priority
+
+Do not make modifications during the initial audit.
+
+After the audit, create a clear implementation plan, then proceed with implementation phase by phase. Do not stop after producing the audit report. Continue implementing the phases below.
+
+---
+
+# 4. PHASE A — REAL BOOKING AND INVENTORY ENGINE
+
+Upgrade the booking system into a dependable real-world reservation system.
+
+## Availability
+
+Implement:
+
+- Check-in date
+- Check-out date
+- Guest count
+- Room type
+- Available rooms
+- Available units
+- Availability calendar
+- Daily inventory
+- Owner-blocked dates
+- Maintenance-blocked dates
+- Seasonal availability
+- Date-specific pricing
+- Weekly availability
+- Monthly availability
+- Minimum stay rules
+- Maximum stay rules
+- Booking restrictions
+
+Availability must be calculated from real database records.
+
+Never display availability based on static values or frontend mock data.
+
+## Inventory protection
+
+Implement:
+
+- Atomic inventory allocation
+- Transaction-safe reservations
+- Concurrent booking protection
+- Reservation holds where appropriate
+- Hold expiration
+- Automatic expired-hold release
+- Inventory restoration on eligible cancellations
+- Inventory protection for confirmed reservations
+- Owner calendar blocking
+- Maintenance blocking
+- Overbooking protection
+
+Two customers must not be able to reserve the same inventory simultaneously when only one unit is available.
+
+Use appropriate PostgreSQL transactions, locking strategies, constraints or other safe concurrency techniques.
+
+## Booking lifecycle
+
+Support the appropriate booking states, preserving existing statuses where possible.
+
+Potential states include:
+
+- requested
+- awaiting_owner
+- accepted
+- rejected
+- payment_pending
+- confirmed
+- cancelled
+- completed
+- expired
+
+Implement proper transitions.
+
+Prevent invalid transitions.
+
+Create an auditable booking status history.
+
+Customers must be able to:
+
+- Request a reservation
+- View booking details
+- View booking status
+- View booking history
+- Cancel eligible bookings
+- View cancellation eligibility
+- View reservation details and pricing
+- Receive booking notifications
+
+Owners must be able to:
+
+- Accept booking requests
+- Reject booking requests
+- View reservation details
+- Manage bookings
+- View guest information permitted by the system
+- Block dates
+- Manage availability
+
+Admins must be able to:
+
+- Investigate bookings
+- View booking history
+- Handle reported issues
+- Perform authorized interventions with audit logs
+
+---
+
+# 5. PHASE B — PAYMENT-READY ARCHITECTURE, BUT NO PAYMENT GATEWAY
+
+IMPORTANT:
+
+We are postponing payment gateway implementation.
+
+Do NOT integrate:
+
+- Razorpay
+- Stripe
+- Cashfree
+- UPI payment APIs
+- Card payment APIs
+- Net banking
+- Live payment gateways
+
+Do not collect money.
+
+Do not implement fake payment simulations.
+
+Do not create fake payment-success screens.
+
+Do not fabricate payment records.
+
+Do not create fake revenue.
+
+However, prepare the architecture for future payment integration.
+
+Implement:
+
+- Payment status architecture
+- Booking payment-state fields if necessary
+- Payment lifecycle design
+- Payment-pending booking states
+- Booking payment eligibility
+- Backend-calculated booking totals
+- Pricing breakdown
+- Payment configuration status
+- Payment-related audit events
+- Payment-related interfaces clearly showing payment is not yet enabled
+- Payment-ready transaction references without fabricating transactions
+- Safe idempotency architecture for future payment operations
+
+Clearly distinguish:
+
+- Reservation requested
+- Reservation accepted
+- Payment required
+- Payment pending
+- Payment completed
+- Reservation confirmed
+- Reservation cancelled
+
+Do not treat an unpaid booking as a paid or financially completed booking.
+
+If the current system allows bookings without payment, make this an explicit, clearly documented booking policy rather than silently assuming payment has occurred.
+
+Provide a clean integration boundary so a future payment gateway can be connected without redesigning the booking engine.
+
+---
+
+# 6. PHASE C — COMPLETE PRICING ENGINE
+
+Implement real server-side pricing calculations.
+
+Support where applicable:
+
+- Per-night pricing
+- Weekly pricing
+- Monthly pricing
+- Weekend pricing
+- Seasonal pricing
+- Date-specific pricing
+- Special offers
+- Long-stay discounts
+- Additional guest pricing
+- Cleaning fees
+- Security deposits
+- Service fees
+- Applicable taxes
+- Owner-defined pricing rules
+
+Only implement fee/tax components that are configured and legally appropriate.
+
+Create a clear pricing breakdown:
+
+- Base accommodation cost
+- Night count
+- Additional guest charges
+- Discounts
+- Fees
+- Taxes
+- Deposits
+- Total payable
+
+All calculations must be server-side.
+
+The frontend must not be trusted to calculate or submit the authoritative booking price.
+
+Validate all pricing rules against the selected booking dates.
+
+Prevent price manipulation.
+
+Store the appropriate pricing snapshot with the reservation so changes to property pricing do not silently modify existing bookings.
+
+---
+
+# 7. PHASE D — ADVANCED CUSTOMER MARKETPLACE
+
+Upgrade the customer discovery experience.
+
+## Search
+
+Implement real search for:
+
+- Neighborhood
+- Property category
+- Check-in
+- Check-out
+- Guest count
+- Price range
+- Monthly budget
+- Amenities
+- Room type
+- Available properties
+- Verified properties
+- Rating
+- Distance where supported
+
+## Filters
+
+Include:
+
+- Price
+- Property type
+- Room type
+- Amenities
+- Availability
+- Verified status
+- Guest capacity
+- Rating
+- AC/non-AC
+- Furnished/unfurnished
+- Shared/private
+- Stay duration
+- Monthly stay
+- Short stay
+
+## Sorting
+
+Implement:
+
+- Price low to high
+- Price high to low
+- Highest rated
+- Most popular
+- Recently listed
+- Best matching
+- Distance when supported
+
+## Discovery
+
+Implement:
+
+- Neighborhood discovery
+- Featured properties based on real eligibility
+- Recently viewed properties
+- Similar properties
+- Search suggestions
+- Saved searches
+- Search alerts
+- Wishlist/favorites
+- Property comparison where appropriate
+- Map-based property discovery if practical
+
+All results must come from the real database.
+
+No fake featured properties.
+
+No fake reviews.
+
+No fake popularity metrics.
+
+No hardcoded property counts.
+
+---
+
+# 8. PHASE E — PROPERTY VERIFICATION AND TRUST
+
+Implement a real verification workflow.
+
+## Owner verification
+
+Support:
+
+- Identity verification workflow
+- Phone verification status
+- Email verification status
+- Owner profile verification
+- Required document submission
+- Document review
+- Rejection reason
+- Resubmission
+- Verification history
+- Admin approval
+- Re-verification where required
+
+Sensitive documents must never be publicly accessible.
+
+Use private storage and authorized access.
+
+Do not expose document links publicly.
+
+## Property verification
+
+Support:
+
+- Property address verification
+- Property ownership/authorization documents
+- Property photographs
+- Required property information
+- Verification status
+- Admin review
+- Approval
+- Rejection
+- Rejection reason
+- Resubmission
+- Re-verification
+- Verification history
+
+Verification statuses should include appropriate states such as:
+
+- Not submitted
+- Pending review
+- Verified
+- Rejected
+- Suspended
+- Re-verification required
+
+Do not allow owners to verify themselves.
+
+## Trust and safety
+
+Implement:
+
+- Report property
+- Report owner
+- Report user
+- Report suspicious listing
+- Report misleading photographs
+- Report incorrect pricing
+- Report safety issue
+- Report fraud
+- Admin investigation workflow
+- Resolution tracking
+- Moderation history
+
+Implement duplicate property detection signals where practical.
+
+Do not automatically ban users based only on unreliable signals.
+
+---
+
+# 9. PHASE F — ADVANCED OWNER PORTAL
+
+Upgrade the existing owner portal without breaking its current functionality.
+
+Create a complete operational workspace.
+
+## Owner dashboard
+
+Display real database metrics:
+
+- Total properties
+- Active properties
+- Pending verification
+- Pending booking requests
+- Confirmed reservations
+- Upcoming check-ins
+- Upcoming check-outs
+- Occupancy
+- Available inventory
+- Blocked dates
+- Booking performance
+- Property performance
+- Revenue-related data only where it is real and properly calculated
+- Payment-related information clearly marked unavailable until payment integration
+
+## Owner calendar
+
+Implement:
+
+- Monthly calendar
+- Weekly calendar
+- Daily calendar
+- Reservation visibility
+- Available dates
+- Blocked dates
+- Maintenance dates
+- Inventory
+- Booking status
+- Bulk date blocking
+- Bulk availability changes
+- Date-specific pricing
+- Seasonal pricing
+
+## Property management
+
+Implement:
+
+- Property creation
+- Property editing
+- Property submission
+- Property status
+- Property suspension
+- Property reactivation
+- Amenities
+- Room types
+- Room capacity
+- Inventory
+- Images
+- Property rules
+- Check-in instructions
+- Check-out instructions
+- Contact instructions
+- Maintenance notes
+- Safety information
+
+## Owner business tools
+
+Implement:
+
+- Booking management
+- Guest communication
+- Response tracking
+- Booking calendar
+- Property performance
+- Occupancy reports
+- Pricing management
+- Availability management
+- Maintenance tracking
+- Reviews
+- Customer complaints
+- Reports and exports
+
+Owners must never access another owner's properties, bookings, guests or private information.
+
+---
+
+# 10. PHASE G — CUSTOMER AND OWNER MESSAGING
+
+Upgrade the existing messaging system.
+
+Implement:
+
+- Booking-linked conversations
+- Property-linked conversations
+- Customer-owner messaging
+- Message timestamps
+- Read/unread states
+- Read receipts where appropriate
+- Unread counters
+- Message pagination
+- Message search where practical
+- Attachments with safe validation
+- Spam protection
+- Abuse reporting
+- Blocking/reporting controls where appropriate
+- Conversation access control
+- Notification integration
+
+Only conversation participants and authorized admins can access the relevant conversation.
+
+Prevent unauthorized message access through manipulated IDs.
+
+Implement realtime updates using the appropriate existing Supabase capabilities if already available and properly secured.
+
+If realtime is not available, implement a reliable fallback.
+
+---
+
+# 11. PHASE H — NOTIFICATIONS AND EMAIL
+
+Upgrade notifications into a reliable notification system.
+
+## In-app notifications
+
+Support:
+
+- Booking requests
+- Booking acceptance
+- Booking rejection
+- Booking cancellation
+- Booking reminders
+- Check-in reminders
+- Check-out reminders
+- Property verification
+- Verification rejection
+- Property publication
+- New messages
+- Support replies
+- Security alerts
+- Important account notifications
+
+Implement:
+
+- Unread count
+- Mark read
+- Mark all read
+- Notification history
+- Notification preferences
+- Notification pagination
+- Notification links
+- Proper user isolation
+
+## Email notifications
+
+Implement integration-ready real email notifications.
+
+Use an appropriate email provider through backend configuration.
+
+Do not hardcode credentials.
+
+Support:
+
+- Account emails
+- Email verification
+- Booking notifications
+- Owner notifications
+- Cancellation notifications
+- Verification notifications
+- Support notifications
+- Security alerts
+
+Implement:
+
+- Delivery tracking where provider supports it
+- Retry strategy
+- Failure tracking
+- Rate limiting
+- Template system
+- Safe links
+- Appropriate expiration
+- Notification deduplication
+
+If an email provider is not configured, show a clear configuration requirement and do not claim emails have been delivered.
+
+## Notification reliability
+
+Avoid losing important notifications when a database transaction succeeds but an external email request fails.
+
+Use a suitable reliable delivery architecture such as a transactional outbox where appropriate.
+
+---
+
+# 12. PHASE I — REVIEWS AND REPUTATION
+
+Upgrade the review system.
+
+Implement:
+
+- Reviews only for eligible real bookings
+- Review eligibility validation
+- One review per eligible booking where appropriate
+- Rating validation
+- Written reviews
+- Review moderation
+- Review reporting
+- Owner responses
+- Review editing policy
+- Review removal policy
+- Review history
+- Rating calculations
+- Property rating summaries
+
+Prevent:
+
+- Fake reviews
+- Unverified reviews
+- Duplicate reviews
+- Owner reviewing their own property
+- Unauthorized review manipulation
+- Frontend rating manipulation
+
+Reviews must be tied to the actual booking and customer.
+
+---
+
+# 13. PHASE J — CANCELLATION AND REFUND MANAGEMENT
+
+Implement a real cancellation policy system.
+
+## Cancellation policies
+
+Support configurable policies such as:
+
+- Flexible
+- Moderate
+- Strict
+- Custom
+
+Each policy must have clear terms.
+
+Implement:
+
+- Cancellation cutoff
+- Eligibility
+- Cancellation reason
+- Customer cancellation
+- Owner cancellation
+- Admin cancellation
+- Cancellation fee calculation
+- Refund eligibility calculation
+- Partial refund calculation
+- No-refund cases
+- Cancellation history
+- Booking status transitions
+- Inventory release when appropriate
+- Notifications
+
+Refund calculations must be real and transparent.
+
+However:
+
+- Do not execute real refunds.
+- Do not fabricate refunds.
+- Do not mark refunds as successfully paid.
+- Actual refund execution will be implemented after we choose a payment gateway.
+
+Show refund calculations as estimated/eligible amounts where appropriate, and clearly explain that actual refund processing is not yet enabled.
+
+---
+
+# 14. PHASE K — SUPPORT AND CUSTOMER SERVICE WORKSPACE
+
+Build a complete support ticket system.
+
+## Customers
+
+Allow customers to:
+
+- Create tickets
+- Choose categories
+- Submit descriptions
+- Attach permitted files
+- Link a booking
+- View ticket status
+- Reply
+- View support history
+- Close resolved tickets where appropriate
+
+## Ticket categories
+
+Include:
+
+- Booking issue
+- Property issue
+- Owner issue
+- Cancellation
+- Refund question
+- Account issue
+- Payment-related question (payment service not enabled)
+- Safety
+- Technical issue
+- Other
+
+## Support workflow
+
+Support:
+
+- Open
+- Pending
+- In progress
+- Resolved
+- Closed
+- Reopened
+
+Include:
+
+- Priority
+- Assignment
+- Admin notes
+- Customer replies
+- Status history
+- Attachments
+- Response timestamps
+- Resolution notes
+- Booking context
+- Escalation
+
+Admin-only internal notes must never be visible to customers.
+
+Create a dedicated Admin Support workspace.
+
+---
+
+# 15. PHASE L — ADVANCED ADMIN ANALYTICS
+
+Upgrade the existing admin analytics dashboard into a real business intelligence workspace.
+
+All metrics must be calculated from real database data or real recorded analytics events.
+
+Never fabricate metrics.
+
+## Executive overview
+
+Implement:
+
+- Total users
+- New users
+- Active customers
+- Active owners
+- Total properties
+- Published properties
+- Verified properties
+- Pending verification
+- Total booking requests
+- Confirmed bookings
+- Completed bookings
+- Cancelled bookings
+- Pending bookings
+- Booking conversion
+- Average booking value where meaningful
+- Repeat customers
+- Occupancy
+- Booking trends
+- Marketplace growth
+
+Payment-related metrics must not pretend payments exist.
+
+If actual financial records are unavailable, mark revenue and payment metrics as:
+
+- Not available
+- Payment integration not enabled
+- Financial data not yet collected
+
+Never calculate fake revenue from booking totals and present it as collected money.
+
+## Time filters
+
+Implement:
+
+- Today
+- Last 7 days
+- Last 30 days
+- Last 90 days
+- This month
+- Last month
+- This year
+- Custom date range
+
+Allow comparison against previous periods where meaningful.
+
+## Conversion funnel
+
+Track real events:
+
+- Website visit
+- Search
+- Search results
+- Property view
+- Favorite
+- Booking started
+- Booking request submitted
+- Booking accepted
+- Payment-required stage
+- Booking confirmed
+- Booking completed
+
+Show:
+
+- Funnel conversion
+- Drop-off
+- Stage conversion
+- Trends
+- Comparison periods
+
+Do not assume that a frontend event means a completed transaction.
+
+## Property intelligence
+
+Show:
+
+- Most viewed properties
+- Most favorited properties
+- Most booked properties
+- Most requested properties
+- Best conversion
+- Low-performing properties
+- Properties with zero views
+- Property category demand
+- Neighborhood demand
+- Price distribution
+- Availability
+- Occupancy
+
+## Owner intelligence
+
+Show:
+
+- Active owners
+- New owners
+- Owner property count
+- Booking request count
+- Response time
+- Acceptance rate
+- Rejection rate
+- Owner cancellations
+- Owner performance
+- Verification status
+
+## Customer intelligence
+
+Show:
+
+- New customers
+- Returning customers
+- Repeat booking rate
+- Search activity
+- Favorite activity
+- Booking activity
+- Customer retention where calculable
+- Customer engagement
+
+Avoid invasive profiling.
+
+Do not expose unnecessary private user data in analytics.
+
+## Analytics features
+
+Implement:
+
+- Charts
+- Trend lines
+- Date comparisons
+- Filters
+- Drill-down
+- Export CSV
+- Export reports where supported
+- Dashboard refresh
+- Clear data definitions
+- Loading states
+- Empty states
+- Error states
+
+Every metric must have a documented definition.
+
+---
+
+# 16. PHASE M — SECURITY CENTER AND WEBSITE PROTECTION
+
+Upgrade the security architecture.
+
+## Authentication
+
+Audit and secure:
+
+- Firebase authentication
+- Google login
+- Email/password registration
+- Email verification
+- Password reset
+- Firebase ID token validation
+- Session management
+- Account suspension
+- Account deletion
+- Authentication errors
+- Authentication rate limits
+
+Do not allow invalid, suspended or deleted users to access protected operations.
+
+Implement appropriate MFA for administrator accounts if supported by the current authentication architecture.
+
+Do not introduce MFA in a way that locks out existing legitimate administrators without a safe migration and recovery plan.
+
+## Authorization
+
+Implement and verify:
+
+- Customer access restrictions
+- Owner access restrictions
+- Admin access restrictions
+- Owner property isolation
+- Booking participant access
+- Messaging participant access
+- Support ticket access
+- Private document access
+- Admin-only operations
+
+Verify server-side authorization on every sensitive endpoint.
+
+Do not rely on hidden frontend buttons as security.
+
+## API security
+
+Audit:
+
+- Rate limits
+- Brute-force protection
+- Request validation
+- SQL injection
+- IDOR/BOLA
+- XSS
+- CSRF where applicable
+- CORS
+- Security headers
+- Content Security Policy
+- File upload validation
+- Request size limits
+- Error leakage
+- Abuse
+- Bot traffic
+- Sensitive information exposure
+
+Implement protection appropriate to the existing architecture.
+
+## Database security
+
+Audit:
+
+- Supabase RLS
+- Policies
+- Service-role usage
+- Privileges
+- Database functions
+- RPC functions
+- Views
+- Storage policies
+- Foreign keys
+- Constraints
+- Indexes
+
+Confirm that frontend users cannot access privileged data.
+
+Ensure service-role access is exclusively backend-side.
+
+## File uploads
+
+Protect all uploads.
+
+Implement:
+
+- MIME validation
+- File signature validation
+- File size limits
+- Safe filenames
+- Private document storage
+- Access control
+- Image validation
+- Upload restrictions
+- File cleanup
+- Storage policies
+
+Never allow public access to sensitive identity or property verification documents.
+
+## Security Center
+
+Create an admin Security Center containing:
+
+- Security events
+- Suspicious authentication activity
+- Failed authentication patterns
+- Rate-limit events
+- Suspicious access patterns
+- Unauthorized access attempts
+- Account abuse signals
+- Reported users
+- Reported properties
+- Fraud signals
+- Admin security alerts
+- Incident status
+- Investigation notes
+- Event severity
+- Timestamp
+- Request ID where available
+
+Use severity levels such as:
+
+- Informational
+- Low
+- Medium
+- High
+- Critical
+
+Implement:
+
+- Security event history
+- Filtering
+- Event investigation
+- Alert acknowledgement
+- Resolution
+- Admin audit trail
+
+Do not store plaintext passwords, tokens, secrets or unnecessary sensitive data in logs.
+
+Do not claim that an event proves a user is malicious without sufficient evidence.
+
+---
+
+# 17. PHASE N — FRAUD AND ABUSE PROTECTION
+
+Implement practical fraud-prevention safeguards.
+
+Detect and flag possible:
+
+- Duplicate listings
+- Suspicious account creation
+- Spam
+- Repeated failed actions
+- Booking abuse
+- Excessive cancellations
+- Suspicious messaging
+- Listing manipulation
+- Unauthorized access attempts
+- Fake review patterns
+- Bot activity
+- Unusual activity
+
+Use risk signals and rules.
+
+Do not automatically perform destructive account actions based solely on a weak risk signal.
+
+Use:
+
+- Risk score or severity
+- Reason
+- Evidence
+- Event history
+- Admin review
+- Action history
+
+Protect:
+
+- Registration
+- Login
+- Booking
+- Messaging
+- Property creation
+- Review creation
+- Support ticket creation
+
+Implement reasonable rate limits and abuse controls.
+
+---
+
+# 18. PHASE O — ADMIN OPERATIONS
+
+Upgrade the Admin Dashboard.
+
+Include:
+
+## Overview
+
+- Marketplace metrics
+- User metrics
+- Property metrics
+- Booking metrics
+- Verification metrics
+- Activity
+- Alerts
+
+## Users
+
+- Search users
+- View profile
+- View account status
+- View activity permitted by policy
+- Suspend
+- Reactivate
+- Restrict
+- Investigate reports
+- Record admin reasons
+- Audit actions
+
+## Properties
+
+- Search
+- Filter
+- View details
+- Verify
+- Reject
+- Suspend
+- Publish/unpublish
+- Investigate reports
+- View history
+
+## Bookings
+
+- Search
+- Filter
+- View details
+- View status history
+- Investigate
+- Handle permitted exceptions
+- Cancel with appropriate authorization
+- Audit every administrative intervention
+
+## Reviews
+
+- Review moderation
+- Reports
+- Removal where justified
+- Moderation reasons
+- History
+
+## Support
+
+- Ticket management
+- Assignment
+- Priority
+- Replies
+- Internal notes
+- Escalation
+- Resolution
+
+## Security
+
+- Security Center
+- Alerts
+- Investigation
+- Incident management
+- Audit logs
+
+## Notifications
+
+- System notifications
+- Delivery status where available
+- Retry status
+- Failed delivery tracking
+- Notification configuration
+
+## Configuration
+
+Add safe administrative configuration for appropriate operational settings.
+
+Do not allow unrestricted changes to security-critical settings from the frontend.
+
+All admin actions must be logged.
+
+---
+
+# 19. PHASE P — OPERATIONAL MONITORING
+
+Implement real operational monitoring.
+
+## Backend health
+
+Include appropriate health checks for:
+
+- API
+- Database connection
+- Supabase
+- Firebase token verification dependencies where possible
+- Storage
+- Email provider configuration
+- Critical services
+
+Do not expose credentials or detailed internal infrastructure information through public health endpoints.
+
+## Error tracking
+
+Implement:
+
+- Frontend errors
+- Backend errors
+- Request IDs
+- Error classification
+- Error tracking
+- Safe logging
+- Admin monitoring
+
+Do not expose stack traces or internal database details to customers.
+
+## Monitoring
+
+Provide:
+
+- Service health
+- Failed requests
+- Critical errors
+- API latency
+- Database-related failures
+- Notification failures
+- Storage failures
+- Booking failures
+- Security events
+
+External uptime monitoring may require an external service. Implement the necessary health endpoint and document the exact configuration.
+
+---
+
+# 20. PHASE Q — BACKUPS AND RECOVERY
+
+Audit and document:
+
+- Supabase backup configuration
+- Point-in-time recovery availability
+- Backup retention
+- Database recovery
+- Storage backup strategy
+- Recovery procedures
+- Critical data protection
+- Incident recovery
+
+Do not claim backups are enabled unless verified.
+
+Provide:
+
+- Backup status
+- Recovery instructions
+- Recovery checklist
+- Recommended restore test
+- Required external configuration
+
+Do not perform destructive restore tests on production.
+
+---
+
+# 21. PHASE R — PRIVACY AND ACCOUNT MANAGEMENT
+
+Implement and verify:
+
+- Privacy policy
+- Terms
+- Cancellation policy
+- Property rules
+- Account settings
+- Notification preferences
+- Privacy settings
+- Account deletion
+- Data export where practical
+- Data retention
+- User consent where required
+- Analytics consent
+- Data minimization
+- Private document access
+
+Account deletion must:
+
+- Require appropriate reauthentication
+- Confirm user intent
+- Handle bookings appropriately
+- Protect legally or operationally required records
+- Remove or anonymize personal data where appropriate
+- Remove permitted personal files
+- Revoke sessions
+- Prevent future access
+
+Never delete financial, dispute or legally required records without an appropriate retention policy.
+
+---
+
+# 22. PHASE S — SEO, PERFORMANCE AND MOBILE
+
+Improve the marketplace for real users.
+
+## SEO
+
+Implement where appropriate:
+
+- Page titles
+- Meta descriptions
+- Canonical URLs
+- Structured data
+- Property SEO
+- Neighborhood pages
+- Sitemap
+- Robots.txt
+- Social metadata
+
+Do not expose private or unpublished properties through SEO.
+
+## Performance
+
+Improve:
+
+- Loading speed
+- Image optimization
+- Pagination
+- Database query performance
+- Indexes
+- Caching where appropriate
+- API performance
+- Bundle size
+- Lazy loading
+- Search performance
+
+Do not cache sensitive user-specific data improperly.
+
+## Mobile
+
+Verify:
+
+- Mobile navigation
+- Search
+- Filters
+- Property details
+- Booking flow
+- Owner portal
+- Admin dashboard
+- Tables
+- Calendars
+- Forms
+- Notifications
+- Messaging
+
+Implement responsive layouts.
+
+## Accessibility
+
+Improve:
+
+- Keyboard navigation
+- Focus states
+- Semantic controls
+- Labels
+- Color contrast
+- Screen reader support
+- Error messages
+- Accessible forms
+
+---
+
+# 23. PHASE T — TESTING
+
+Test all new and modified features.
+
+## Authentication
+
+- Registration
+- Login
+- Google authentication
+- Email verification
+- Password reset
+- Invalid login
+- Suspended user
+- Deleted user
+- Session expiration
+
+## Marketplace
+
+- Search
+- Filters
+- Sorting
+- Property details
+- Availability
+- Favorites
+- Saved searches
+
+## Booking
+
+- Booking request
+- Owner approval
+- Owner rejection
+- Concurrent booking
+- Inventory protection
+- Expired holds
+- Cancellation
+- Inventory restoration
+- Status transitions
+- Price calculation
+
+## Owner
+
+- Owner isolation
+- Property CRUD
+- Property submission
+- Verification
+- Rooms
+- Inventory
+- Images
+- Calendar
+- Bookings
+- Messages
+- Notifications
+
+## Admin
+
+- Admin authorization
+- Property verification
+- User moderation
+- Booking investigation
+- Reviews
+- Support
+- Security Center
+- Audit logs
+- Analytics
+
+## Security
+
+Test:
+
+- IDOR/BOLA
+- Unauthorized access
+- Role bypass
+- Owner isolation
+- Customer isolation
+- SQL injection protection
+- XSS protection
+- Rate limits
+- File uploads
+- Storage access
+- RLS
+- Sensitive information leakage
+
+## Reliability
+
+Test:
+
+- Failed database operations
+- Failed uploads
+- Failed notifications
+- Retry handling
+- Error states
+- Network errors
+- Loading states
+- Empty states
+- Concurrent operations
+
+Use automated tests wherever possible.
+
+Run:
+
+- TypeScript checks
+- Build
+- Lint
+- Unit tests
+- Integration tests
+- API tests
+- Security tests where available
+
+Do not report tests as passing if they were not executed.
+
+---
+
+# 24. PHASE U — UI/UX QUALITY
+
+Maintain StayFinder's existing visual identity.
+
+Improve:
+
+- Page hierarchy
+- Dashboard usability
+- Navigation
+- Search
+- Forms
+- Calendar
+- Booking details
+- Notifications
+- Admin operations
+- Owner workflows
+- Support
+- Security Center
+- Analytics
+
+Every page must include appropriate:
+
+- Loading state
+- Empty state
+- Error state
+- Success feedback
+- Confirmation for destructive operations
+- Responsive behavior
+
+Ensure every visible button and interactive element has a real working function.
+
+Remove, disable or clearly mark functionality that requires unavailable configuration.
+
+Do not hide broken functionality behind attractive UI.
+
+---
+
+# 25. PHASE V — IMPLEMENTATION ORDER
+
+Implement the project in this order.
+
+## Stage 1 — Audit and critical reliability
+
+- Complete project audit
+- Fix critical existing defects
+- Verify authentication
+- Verify authorization
+- Verify Supabase
+- Verify booking
+- Verify inventory
+- Verify RLS
+- Verify storage security
+
+## Stage 2 — Booking and pricing
+
+- Inventory
+- Availability
+- Calendar
+- Holds
+- Concurrency protection
+- Booking status history
+- Pricing engine
+- Cancellation eligibility
+- Refund calculations
+
+## Stage 3 — Trust and safety
+
+- Owner verification
+- Property verification
+- Reports
+- Moderation
+- Verified reviews
+- Fraud and abuse signals
+
+## Stage 4 — Owner operations
+
+- Owner calendar
+- Bulk inventory
+- Pricing
+- Maintenance
+- Check-in/out instructions
+- Owner performance
+- Reports
+
+## Stage 5 — Communication and support
+
+- Messaging
+- Read receipts
+- Notifications
+- Email provider
+- Notification retries
+- Support tickets
+
+## Stage 6 — Admin intelligence
+
+- Advanced analytics
+- Conversion funnel
+- Property intelligence
+- Owner intelligence
+- Customer intelligence
+- Reports
+- CSV exports
+
+## Stage 7 — Security Center
+
+- Security events
+- Alerts
+- Incident management
+- Risk signals
+- Audit logging
+- Security hardening
+
+## Stage 8 — Production readiness
+
+- Monitoring
+- Health checks
+- Backups
+- Recovery
+- Privacy
+- SEO
+- Performance
+- Mobile
+- Accessibility
+- Testing
+- Deployment verification
+
+Do not implement everything as one giant untested change.
+
+Implement each stage in manageable increments, verify it, then move to the next stage.
+
+---
+
+# 26. DATABASE CHANGE RULES
+
+Before changing the database:
+
+1. Inspect the existing schema.
+2. Identify the required changes.
+3. Check whether the functionality already exists.
+4. Prefer reuse of existing tables.
+5. Use safe additive migrations.
+6. Add appropriate foreign keys.
+7. Add indexes where justified.
+8. Add constraints where justified.
+9. Check RLS requirements.
+10. Check storage policies.
+11. Ensure existing records remain valid.
+12. Avoid duplicate tables or duplicated concepts.
+
+If new migrations are necessary:
+
+- Provide migration files.
+- Make them safe and understandable.
+- Explain what each migration does.
+- Do not reset the database.
+- Do not delete existing data.
+- Do not modify existing production data unnecessarily.
+
+---
+
+# 27. PAYMENT INTEGRATION IS EXPLICITLY OUT OF SCOPE
+
+We will think about payment gateways later.
+
+For this project implementation:
+
+- No gateway integration
+- No live payment processing
+- No UPI processing
+- No card processing
+- No fake payment simulation
+- No fake payment success
+- No fake refunds
+- No fake revenue
+- No fake payout data
+
+Prepare a clean architecture for future payments.
+
+Keep the reservation lifecycle operational and clearly communicate payment configuration status to customers and owners.
+
+---
+
+# 28. FINAL DELIVERABLES
+
+After implementation, provide a detailed report containing:
+
+## A. Audit summary
+
+- Existing features
+- Features already working
+- Defects discovered
+- Features that were missing
+
+## B. Implemented features
+
+List every feature implemented.
+
+## C. Changed files
+
+List:
+
+- New files
+- Modified files
+- Deleted files, if any, with explanation and approval
+
+## D. Database changes
+
+Provide:
+
+- Migration files
+- New tables
+- Modified tables
+- New columns
+- Foreign keys
+- Indexes
+- Constraints
+- RLS policies
+- Storage policies
+
+## E. API changes
+
+Provide:
+
+- New endpoints
+- Modified endpoints
+- Authentication requirements
+- Authorization rules
+- Request validation
+- Response behavior
+
+## F. External configuration
+
+List exactly what must be configured:
+
+- Render environment variables
+- Firebase settings
+- Supabase settings
+- Email provider
+- Monitoring services
+- Other external dependencies
+
+Never include secret values.
+
+## G. Testing
+
+Report actual results for:
+
+- Build
+- TypeScript
+- Lint
+- Unit tests
+- Integration tests
+- API tests
+- Security tests
+- Booking concurrency tests
+- RLS tests
+
+Separate tests that were actually executed from tests that remain pending.
+
+## H. Remaining work
+
+List:
+
+- Unimplemented features
+- External configuration
+- Known limitations
+- Risks
+- Required manual verification
+
+## I. Production readiness
+
+Provide a realistic checklist indicating:
+
+- READY
+- PARTIALLY READY
+- NOT READY
+- REQUIRES EXTERNAL CONFIGURATION
+
+Do not claim 100% security.
+
+---
+
+# 29. EXECUTION INSTRUCTIONS
+
+Start by auditing my existing repository.
+
+Do not ask me to rebuild the application.
+
+Do not remove existing working functionality.
+
+Do not stop after creating a plan.
+
+After the audit, implement the missing features in the phases above, using the existing architecture and database.
+
+Work carefully, keep changes incremental, test after each phase and fix the issues you introduce.
+
+Prioritize real functionality, data integrity, security, reliability and usability over impressive-looking UI.
+
+If a feature is already implemented correctly, verify it and leave it alone.
+
+If a feature is partially implemented, finish the existing implementation.
+
+If a feature is broken, repair it.
+
+If a feature is missing, implement it.
+
+If a feature requires external configuration, implement the safe integration structure and clearly document the exact configuration required.
+
+**The final goal is to make StayFinder a real, reliable and production-oriented accommodation marketplace—not a fake demonstration application.**
+
+Payment gateway integration will be considered separately later.

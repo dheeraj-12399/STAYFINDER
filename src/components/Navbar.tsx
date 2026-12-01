@@ -10,6 +10,7 @@ import {
   CalendarCheck,
   Heart,
   Building2,
+  ShieldCheck,
 } from 'lucide-react';
 import { VIZAG_AREAS, type AppNotification, type UserProfile } from '../types/stayfinder';
 
@@ -21,7 +22,11 @@ export type ActiveTab =
   | 'bookings'
   | 'profile'
   | 'owner'
-  | 'property';
+  | 'admin'
+  | 'property'
+  | 'privacy'
+  | 'terms'
+  | 'not_found';
 
 interface NavbarProps {
   activeTab: ActiveTab;
@@ -34,6 +39,7 @@ interface NavbarProps {
   onSelectArea: (area: string) => void;
   onOpenSearch: () => void;
   onOpenAuth: (defaultRole?: 'customer' | 'owner') => void;
+  onOpenOnboarding?: () => void;
   onMarkNotificationsRead: () => void;
   onLogout: () => void;
 }
@@ -84,6 +90,7 @@ export function Navbar({
   onSelectArea,
   onOpenSearch,
   onOpenAuth,
+  onOpenOnboarding,
   onMarkNotificationsRead,
   onLogout,
 }: NavbarProps) {
@@ -262,12 +269,34 @@ export function Navbar({
                   type="button"
                   onClick={() => {
                     setAboutOpen(false);
-                    onNavigate('bookings');
+                    onNavigate('terms');
                   }}
                   className="w-full text-left px-3 py-2 rounded-xl text-xs text-white/90 hover:bg-cyan-400/15"
                 >
-                  Booking &amp; Hold Policies
+                  Terms &amp; Booking Policies
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAboutOpen(false);
+                    onNavigate('privacy');
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-xl text-xs text-white/90 hover:bg-cyan-400/15"
+                >
+                  Privacy Policy
+                </button>
+                {onOpenOnboarding && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAboutOpen(false);
+                      onOpenOnboarding();
+                    }}
+                    className="mt-1 border-t border-white/10 w-full text-left px-3 py-2 rounded-b-xl text-xs font-semibold text-cyan-300 hover:bg-cyan-400/15"
+                  >
+                    StayFinder Quick Guide
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -365,7 +394,11 @@ export function Navbar({
                 <div className="border-b border-white/10 px-3 py-2 mb-1">
                   <div className="text-xs font-semibold text-white truncate">{user.name}</div>
                   <div className="text-[11px] text-cyan-300 truncate">
-                    {user.role === 'owner' ? 'Property Owner' : 'Guest Account'}
+                    {user.isAdmin
+                      ? 'Platform Admin'
+                      : user.role === 'owner'
+                        ? 'Property Owner'
+                        : 'Guest Account'}
                   </div>
                 </div>
                 <button
@@ -401,8 +434,7 @@ export function Navbar({
                   <UserIcon className="h-3.5 w-3.5 text-cyan-300" />
                   <span>Account &amp; Messages</span>
                 </button>
-                {(user.role === 'owner' ||
-                  user.email.toLowerCase() === 'dheerajchukka886@gmail.com') && (
+                {user.role === 'owner' && user.accountStatus !== 'suspended' && (
                   <button
                     type="button"
                     onClick={() => {
@@ -413,6 +445,19 @@ export function Navbar({
                   >
                     <Building2 className="h-3.5 w-3.5" />
                     <span>Owner Dashboard</span>
+                  </button>
+                )}
+                {user.isAdmin && user.accountStatus !== 'suspended' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      onNavigate('admin');
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs text-amber-200 hover:bg-amber-400/15"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5 text-amber-300" />
+                    <span>Admin Dashboard</span>
                   </button>
                 )}
                 <button
@@ -430,15 +475,22 @@ export function Navbar({
             )}
           </div>
 
+          {user?.isAdmin && user.accountStatus !== 'suspended' && (
+            <button
+              type="button"
+              onClick={() => onNavigate('admin')}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-amber-400/45 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 transition-colors whitespace-nowrap"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>Admin</span>
+            </button>
+          )}
+
           {/* Owner Portal Gradient Pill */}
           <button
             type="button"
             onClick={() => {
-              if (
-                user &&
-                (user.role === 'owner' ||
-                  user.email.toLowerCase() === 'dheerajchukka886@gmail.com')
-              ) {
+              if (user && user.role === 'owner' && user.accountStatus !== 'suspended') {
                 onNavigate('owner');
               } else {
                 onOpenAuth('owner');
